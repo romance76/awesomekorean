@@ -118,7 +118,8 @@
       <p class="text-[13px] text-ink-light mb-3">채널 설명은 채널 주인만 고칠 수 있어요. 그래서 <b>인증 코드를 채널 설명에 넣으면</b> 주인이라고 확인해 드려요. 비밀번호나 로그인 정보는 필요 없어요.</p>
       <ol class="text-[13px] text-ink space-y-2 mb-4 list-decimal pl-5">
         <li>아래 <b>인증 코드</b>를 복사해요.</li>
-        <li><a :href="studioUrl" target="_blank" rel="noopener noreferrer" class="text-amber-700 font-bold underline">유튜브 스튜디오 ↗</a> → <b>맞춤설정 → 기본 정보 → 설명</b> 맨 위에 코드를 붙여 넣고 <b>게시</b>를 눌러요.</li>
+        <li><a :href="studioUrl" target="_blank" rel="noopener noreferrer" class="text-amber-700 font-bold underline">유튜브 스튜디오 ↗</a> 왼쪽 메뉴에서 <b>맞춤설정</b>을 누르고, 위쪽 탭에서 <b>프로필</b>(예전 화면은 '기본 정보')을 골라 <b>설명</b> 칸 맨 위에 코드를 붙여 넣은 뒤 오른쪽 위 <b>게시</b>를 눌러요.
+          <span class="block text-[11.5px] text-ink-muted mt-0.5">영어 화면이면: Customization → Profile (또는 Basic info) → Description → Publish</span></li>
         <li>여기로 돌아와 <b>인증 확인하기</b>를 눌러요. 확인되면 코드는 지워도 돼요.</li>
       </ol>
       <div v-if="claimLoading" class="text-center text-sm text-ink-muted py-3">코드를 만드는 중...</div>
