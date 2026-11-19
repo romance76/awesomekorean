@@ -2,7 +2,7 @@
 <div class="min-h-screen">
   <div class="max-w-7xl mx-auto px-4 py-5">
     <div class="flex items-center justify-between gap-3 mb-4">
-      <GroupTitle menu-key="youtubers">
+      <GroupTitle menu-key="youtubers" stack>
         <h1 class="flex items-center gap-2.5 text-xl font-bold text-ink">
           <span class="icon-chip w-9 h-9 bg-red-50 text-red-600"><AppIcon name="video" :size="20" /></span>
           한인 유튜버
