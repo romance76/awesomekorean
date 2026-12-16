@@ -17,6 +17,10 @@ permissions:
 jobs:
   claude-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     steps:
       - name: Checkout ai-dev
         uses: actions/checkout@v4
