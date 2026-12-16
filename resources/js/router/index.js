@@ -128,8 +128,8 @@ const routes = [
   { path: '/games/gostop', component: p('games/GoStop') },           // 허브(모드 선택) — Issue #25
   { path: '/games/gostop/solo', component: p('games/GoStopSolo') },   // 솔로 AI
   { path: '/games/holdem', component: p('games/HoldemSolo') },
-  { path: '/games/poker', component: p('games/PokerLobby'), meta: { auth: true } },
-  { path: '/games/poker/play', component: p('games/PokerPlay'), meta: { auth: true } },
+  { path: '/games/poker', component: p('games/PokerLobby') },   // 비로그인도 입장(토너먼트 목록 보기·AI 연습). 참가 신청·멀티·토너먼트 대기실은 로그인 필요
+  { path: '/games/poker/play', component: p('games/PokerPlay') },
   { path: '/games/poker/multi', component: p('games/PokerMulti'), meta: { auth: true } },
   { path: '/games/poker/tournament/:id', component: p('games/PokerTournamentWait'), meta: { auth: true } },
   { path: '/games/poker/tutorial', component: p('games/PokerTutorial') },
