@@ -7,9 +7,12 @@ on:
       - ai-dev
     types: [opened, synchronize, reopened]
 
+
 permissions:
   contents: read
   actions: read
+  id-token: write
+
 
 jobs:
   claude-test:
