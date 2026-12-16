@@ -112,6 +112,7 @@ const showExchange = ref(false)
 const games = [
   {
     key: 'poker',
+    guestOk: true, // 로그인 없이 입장 가능(참가 신청·멀티 대전은 로비 안에서 로그인 필요)
     name: '토너먼트 포커',
     icon: '♠️',
     description: 'AI·플레이어 대전 · 토너먼트',
