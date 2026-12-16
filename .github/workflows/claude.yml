@@ -1,5 +1,4 @@
-
-name: Claude Read Only Test
+name: Claude Write Capability Test
 
 on:
   pull_request:
@@ -7,41 +6,44 @@ on:
       - ai-dev
     types: [opened, synchronize, reopened]
 
-
 permissions:
-  contents: read
+  contents: write
   actions: read
-  id-token: write
-
+  pull-requests: write
 
 jobs:
-  claude-test:
+  claude-write-test:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       actions: read
-      id-token: write
+      pull-requests: write
     steps:
-      - name: Checkout ai-dev
+      - name: Checkout PR test branch
         uses: actions/checkout@v4
         with:
-          ref: ai-dev
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
 
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          show_full_output: true
           prompt: |
-            This is a read-only connection test.
+            This is a strictly isolated write-capability test.
 
-            Inspect this repository and report:
-            1. Repository name and current branch.
-            2. Main technology stack.
-            3. Top-level project structure.
+            You may modify ONLY the file CLAUDE_WRITE_TEST.md in the current PR branch.
+            Append exactly this line to the end of that file:
+            CLAUDE_EDIT_TEST=PASS
 
-            Do not modify, create, or delete files.
-            Do not commit, push, merge, or deploy anything.
-            Do not access or modify the main branch.
+            Then verify the diff contains only that one-line addition to CLAUDE_WRITE_TEST.md.
+            Commit the change with message "Test Claude Code isolated file edit".
+            Push the commit to the current PR head branch.
+
+            Do not modify any other file.
+            Do not create another branch or pull request.
+            Do not merge, deploy, or access or modify main.
           claude_args: |
-            --permission-mode default
-            --disallowedTools Edit,Write,Bash
+            --permission-mode acceptEdits
