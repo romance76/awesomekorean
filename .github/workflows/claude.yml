@@ -1,0 +1,39 @@
+
+name: Claude Read Only Test
+
+on:
+  push:
+    branches:
+      - ai-dev
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  claude-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ai-dev
+        uses: actions/checkout@v4
+        with:
+          ref: ai-dev
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            This is a read-only connection test.
+
+            Inspect this repository and report:
+            1. Repository name and current branch.
+            2. Main technology stack.
+            3. Top-level project structure.
+
+            Do not modify, create, or delete files.
+            Do not commit, push, merge, or deploy anything.
+            Do not access or modify the main branch.
+          claude_args: |
+            --permission-mode default
+            --disallowedTools Edit,Write,Bash
