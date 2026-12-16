@@ -302,12 +302,14 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
 import axios from 'axios'
 import GameShell from '../../components/GameShell.vue'
 
 // ── 게임머니(서버 정산) ────────────────────────────────────────────────────────
 const GOSTOP_BETS = [50, 100, 500, 1000]
 const route = useRoute()
+const auth = useAuthStore()
 const qBet = parseInt(route.query.bet)
 const bet = ref(GOSTOP_BETS.includes(qBet) ? qBet : 100)
 const gameMoney = ref(0)
@@ -323,6 +325,8 @@ async function loadBalance() {
 }
 
 async function placeBet() {
+  // 로그인하지 않은 체험 입장: 서버에 판돈을 걸지 않고 연습으로만 진행 (게임머니는 오르내리지 않음)
+  if (!auth.isLoggedIn) return true
   try {
     const { data } = await axios.post('/api/games/gostop/start', { bet: bet.value })
     roundId.value = data.data.round_id

@@ -32,12 +32,10 @@ Route::get('/favicon.ico', fn () => response()->file(\App\Support\BrandIcons::fa
     'Cache-Control' => 'public, max-age=3600',
 ]));
 
-// 운영하지 않는 서비스(게임·안심서비스·세븐포커) 화면 주소 — 열리지 않고 홈으로 영구 이동.
-// (관리자 /admin/games 등과 /api/* 는 이 규칙과 무관: 첫 구간이 정확히 games|elder|poker7 인 주소만)
-Route::redirect('/games', '/', 301);
+// 운영하지 않는 서비스(안심서비스·세븐포커) 화면 주소 — 열리지 않고 홈으로 영구 이동.
+// (게임(/games)은 다시 열었으므로 이 규칙에서 뺐다. 관리자 /admin/* 와 /api/* 는 이 규칙과 무관: 첫 구간이 정확히 elder|poker7 인 주소만)
 Route::redirect('/elder', '/', 301);
 Route::redirect('/poker7', '/', 301);
-Route::get('/games/{any}', fn () => redirect('/', 301))->where('any', '.*');
 Route::get('/elder/{any}', fn () => redirect('/', 301))->where('any', '.*');
 Route::get('/poker7/{any}', fn () => redirect('/', 301))->where('any', '.*');
 

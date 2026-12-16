@@ -57,9 +57,9 @@
           </span>
         </div>
         <button class="enter-btn"
-          :disabled="!auth.isLoggedIn || selectedBet[g.key] > balanceFor(g)"
+          :disabled="auth.isLoggedIn ? selectedBet[g.key] > balanceFor(g) : !g.guestOk"
           @click="enter(g)">
-          {{ !auth.isLoggedIn ? '로그인 필요' : selectedBet[g.key] > balanceFor(g) ? (g.currency === 'chips' ? '포커칩 부족' : '게임머니 부족') : '입장하기 →' }}
+          {{ !auth.isLoggedIn ? (g.guestOk ? '체험 입장 →' : '로그인 필요') : selectedBet[g.key] > balanceFor(g) ? (g.currency === 'chips' ? '포커칩 부족' : '게임머니 부족') : '입장하기 →' }}
         </button>
       </div>
     </div>
@@ -112,6 +112,7 @@ const showExchange = ref(false)
 const games = [
   {
     key: 'poker',
+    guestOk: true, // 로그인 없이 입장 가능(참가 신청·멀티 대전은 로비 안에서 로그인 필요)
     name: '토너먼트 포커',
     icon: '♠️',
     description: 'AI·플레이어 대전 · 토너먼트',
@@ -122,6 +123,7 @@ const games = [
   },
   {
     key: 'holdem',
+    guestOk: true, // 로그인 없이 체험 입장 가능(서버에 판돈을 걸지 않는 연습)
     name: '텍사스 홀덤',
     icon: '♦️',
     description: '1인 AI 홀덤',
@@ -131,6 +133,7 @@ const games = [
   },
   {
     key: 'gostop',
+    guestOk: true, // 로그인 없이 체험 입장 가능(서버에 판돈을 걸지 않는 연습)
     name: '고스톱',
     icon: '🎴',
     description: '한국 전통 카드 · AI 대전',
@@ -140,6 +143,7 @@ const games = [
   },
   {
     key: 'blackjack',
+    guestOk: true, // 로그인 없이 체험 입장 가능(서버에 판돈을 걸지 않는 연습)
     name: '블랙잭',
     icon: '🂡',
     description: '21 가까이 · 딜러 대전',
