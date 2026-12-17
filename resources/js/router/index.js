@@ -135,7 +135,8 @@ const routes = [
   { path: '/games/poker/tournament/:id', component: p('games/PokerTournamentWait'), meta: { auth: true } },
   { path: '/games/poker/tutorial', component: p('games/PokerTutorial') },
   { path: '/games/blackjack', component: p('games/Blackjack') },
-  { path: '/games/blackjack3d', component: p('games/Blackjack3D') },   // 3D 연습 모드(가상 칩, 지갑 무관) — PoC
+  { path: '/games/blackjack3d', component: p('games/Blackjack3D') },
+  { path: '/games/blackjack6', component: p('games/Blackjack3DTable') },   // 6인 테이블(연습, AI 좌석) — PoC   // 3D 연습 모드(가상 칩, 지갑 무관) — PoC
   { path: '/games/wordle', component: p('games/GameWordle') },
   { path: '/games/hangul', component: p('games/GameHangul') },
   { path: '/games/counting', component: p('games/GameCounting') },

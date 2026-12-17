@@ -4,6 +4,7 @@
  * 게임 규칙을 전혀 모른다.
  */
 import * as art from '../../primitives/canvasArt.js'
+import { createMaterialSet } from '../../materials/presets.js'
 
 export const FELT = { w: 16, zMin: -4.4, d: 8.8 }
 /** 면값별 보관 슬롯 x 좌표 (좌 3 / 우 3) */
@@ -65,13 +66,17 @@ export function buildTable(gr, feltCanvas) {
   const { THREE } = gr
   const scene = gr.scene
   const shadows = !!gr.q.shadows
+  const mats = createMaterialSet(gr)
+  const useBump = gr.q.bump !== false
   const feltTex = gr.track(new THREE.CanvasTexture(feltCanvas))
   feltTex.colorSpace = THREE.SRGBColorSpace
   const feltGeo = gr.track(new THREE.ShapeGeometry(tableShape(THREE), 24))
   feltGeo.rotateX(-Math.PI / 2)
   const p = feltGeo.attributes.position, uv = feltGeo.attributes.uv
   for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + FELT.w / 2) / FELT.w, 1 - (p.getZ(i) - FELT.zMin) / FELT.d)
-  const felt = new THREE.Mesh(feltGeo, gr.track(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 })))
+  const feltMat = mats.felt(feltTex)
+  if (!useBump) feltMat.bumpMap = null
+  const felt = new THREE.Mesh(feltGeo, feltMat)
   felt.receiveShadow = shadows
   scene.add(felt)
 
@@ -79,7 +84,8 @@ export function buildTable(gr, feltCanvas) {
   rail.holes.push(new THREE.Path(tableShape(THREE, 1.05, 1.07).getPoints(28)))
   const railGeo = gr.track(new THREE.ExtrudeGeometry(rail, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.16, bevelSegments: 5, curveSegments: 14 }))
   railGeo.rotateX(-Math.PI / 2)
-  const railMesh = new THREE.Mesh(railGeo, gr.track(new THREE.MeshStandardMaterial({ color: 0x1a0f0c, roughness: 0.55, metalness: 0.05 })))
+  if (!useBump) mats.leather.bumpMap = null
+  const railMesh = new THREE.Mesh(railGeo, mats.leather)
   railMesh.position.y = -0.02; railMesh.castShadow = shadows; railMesh.receiveShadow = shadows
   scene.add(railMesh)
 
@@ -87,7 +93,7 @@ export function buildTable(gr, feltCanvas) {
   trim.holes.push(new THREE.Path(tableShape(THREE, 1.0, 1.0).getPoints(28)))
   const trimGeo = gr.track(new THREE.ExtrudeGeometry(trim, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }))
   trimGeo.rotateX(-Math.PI / 2)
-  const goldMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xe0b44a, roughness: 0.28, metalness: 1.0 }))
+  const goldMat = mats.brass
   const trimMesh = new THREE.Mesh(trimGeo, goldMat); trimMesh.position.y = 0.005
   scene.add(trimMesh)
 
@@ -155,4 +161,36 @@ export function fitCamera(gr, w, h) {
 export function projectTo(gr, x, y, z) {
   const v = new gr.THREE.Vector3(x, y, z).project(gr.camera)
   return { x: Math.round(((v.x + 1) / 2) * gr.size.w), y: Math.round(((1 - v.y) / 2) * gr.size.h) }
+}
+
+/**
+ * 딜러 쪽 소품: 칩 트레이(딜러 칩 6종 스택), 카드 슈, 폐기 트레이.
+ * 블랙잭 계열 테이블(딜러 있는 테이블)에서 공통으로 쓴다.
+ * @returns {{shoe:{x:number,z:number}, rackZ:number, discard:{x:number,z:number}}}
+ */
+export function buildDealerProps(gr, chipKit, goldMat, { rackZ = -3.62, shoe = { x: 5.0, z: -3.3 } } = {}) {
+  const { THREE } = gr
+  const scene = gr.scene
+  const shadows = !!gr.q.shadows
+  const dark = gr.track(new THREE.MeshStandardMaterial({ color: 0x120c0a, roughness: 0.5, metalness: 0.2 }))
+  const tray = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.6, 0.16, 1.2)), dark)
+  tray.position.set(0, 0.08, rackZ); tray.receiveShadow = shadows; scene.add(tray)
+  const lip = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.7, 0.05, 0.06)), goldMat)
+  lip.position.set(0, 0.17, rackZ + 0.62); scene.add(lip)
+  const values = [100, 500, 1000, 5000, 25000, 100000]
+  values.forEach((v, i) => {
+    const st = chipKit.makeStack(v, 6 + ((i * 3) % 5))
+    st.position.set(-2.5 + i, 0.16, rackZ); scene.add(st)
+  })
+  const shoeG = new THREE.Group()
+  const body = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.5, 0.7, 2.0)), dark); body.castShadow = shadows; shoeG.add(body)
+  const top = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.2, 0.05, 1.6)), goldMat); top.position.y = 0.38; shoeG.add(top)
+  const deckMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xf4eedc, roughness: 0.7 }))
+  const deck = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.0, 0.34, 1.4)), deckMat); deck.position.set(0, 0.22, 0); shoeG.add(deck)
+  shoeG.position.set(shoe.x, 0.35, shoe.z); shoeG.rotation.y = -0.15
+  scene.add(shoeG)
+  const discard = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.5, 0.2, 2.0)), dark)
+  discard.position.set(-shoe.x, 0.1, shoe.z); discard.receiveShadow = shadows
+  scene.add(discard)
+  return { shoe, rackZ, discard: { x: -shoe.x, z: shoe.z } }
 }

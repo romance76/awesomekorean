@@ -59,6 +59,7 @@ export class GameRenderer {
     this._ema = 16
     this._slowFrames = 0
     this.degraded = false
+    this.qualityLevel = 0 // 0=기본, 1=그림자 끔, 2=해상도 1x + 범프 끔
     this.frames = 0
     this.report = null
   }
@@ -183,20 +184,30 @@ export class GameRenderer {
   _watchPerf(_cpuMs, dt) {
     const ms = dt * 1000
     this._ema = this._ema * 0.9 + ms * 0.1
-    if (!this.degraded && this._ema > 34) this._slowFrames++
+    if (this.qualityLevel < 2 && this._ema > 34) this._slowFrames++
     else this._slowFrames = 0
     if (this._slowFrames > 20) this.degrade()
   }
 
+  /** 단계적 품질 하향: 1) 그림자 끔 → 2) 해상도 1x + 범프 끔. 한 번 호출 시 한 단계. */
   degrade() {
-    if (this.degraded) return
+    if (this.qualityLevel >= 2) return
+    this.qualityLevel++
     this.degraded = true
-    this.q.dprCap = 1
-    this.q.shadows = false
-    this.renderer.shadowMap.enabled = false
-    this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true }) } })
+    this._slowFrames = 0
+    this._ema = 16
+    if (this.qualityLevel === 1) {
+      this.q.shadows = false
+      this.renderer.shadowMap.enabled = false
+    } else {
+      this.q.dprCap = 1
+      this.q.bump = false
+    }
+    this.scene.traverse((o) => {
+      if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { if (this.qualityLevel === 2 && 'bumpMap' in m) m.bumpMap = null; m.needsUpdate = true }) }
+    })
     this.resize()
-    this.opts.onDegrade && this.opts.onDegrade()
+    this.opts.onDegrade && this.opts.onDegrade(this.qualityLevel)
   }
 
   /** 디버그/테스트용 GPU 리소스 통계 */
