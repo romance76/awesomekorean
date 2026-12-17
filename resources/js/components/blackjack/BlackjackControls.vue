@@ -117,4 +117,14 @@ const label = (c) => (c >= 1000 ? c / 1000 + 'K' : String(c))
   .hint { display: none; }
   .badge { display: none; }
 }
+/* 세로 폰: 컨트롤을 낮춰 3D 테이블(카드)에 화면을 더 준다 — 히트/스탠드/더블 한 줄, 통계 한 줄 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .bjc { gap: 6px; padding: 4px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .bjc-stats { gap: 22px; } .stat { flex-direction: row; gap: 8px; align-items: baseline; } .stat .v { font-size: 17px; }
+  .chip { width: 48px; height: 48px; font-size: 12px; } .bjc-chips { gap: 9px; }
+  .btn { min-height: 46px; font-size: 15px; padding: 0 8px; }
+  .bjc-actions { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .act.dbl { grid-column: auto; min-height: 46px; }
+  .badge { font-size: 10px; padding: 2px 8px; } .link { min-height: 28px; }
+}
 </style>

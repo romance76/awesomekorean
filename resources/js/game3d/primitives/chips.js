@@ -31,9 +31,9 @@ export function createChipKit(gr) {
     side.colorSpace = THREE.SRGBColorSpace
     side.wrapS = THREE.RepeatWrapping
     const m = [
-      gr.track(new THREE.MeshStandardMaterial({ map: side, roughness: 0.42, metalness: 0.05 })),
-      gr.track(new THREE.MeshStandardMaterial({ map: top, roughness: 0.4, metalness: 0.05 })),
-      gr.track(new THREE.MeshStandardMaterial({ map: top, roughness: 0.4, metalness: 0.05 })),
+      gr.track(new THREE.MeshStandardMaterial({ map: side, roughness: 0.58, metalness: 0.03 })),
+      gr.track(new THREE.MeshStandardMaterial({ map: top, roughness: 0.55, metalness: 0.03 })),
+      gr.track(new THREE.MeshStandardMaterial({ map: top, roughness: 0.55, metalness: 0.03 })),
     ]
     mats.set(value, m)
     return m

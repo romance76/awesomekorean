@@ -38,8 +38,14 @@ for (const preset of ['blackjack6', 'holdem8']) {
       assert.ok(Math.abs(rig.user.yaw) <= lim.yawDeg * Math.PI / 180 + 1e-9)
       assert.ok(Math.abs(rig.user.pitch) <= lim.pitchDeg * Math.PI / 180 + 1e-9)
       assert.ok(rig.user.zoom >= 1 && rig.user.zoom <= lim.zoomOutMax + 1e-9)
-      // 줌인 시도는 무시
-      rig.resetUser(); rig.zoomBy(0.5); assert.equal(rig.user.zoom, 1)
+      // 줌인은 한계(zoomInMin)까지만 허용, reset 으로 기본 프레이밍 복귀
+      rig.resetUser(); rig.zoomBy(0.1); assert.equal(rig.user.zoom, lim.zoomInMin)
+      assert.ok(rig.zoomed)
+      const dZoomed = rig._final.d
+      rig.reset(); assert.equal(rig.user.zoom, 1); assert.ok(!rig.zoomed)
+      assert.ok(rig._final.d > dZoomed && rig.coverage().ok, 'reset restores full-table framing')
+      // 1.0 근처는 전체 보기로 스냅
+      rig.zoomBy(0.97); rig.zoomBy(1.0); assert.equal(rig.user.zoom, 1)
     }
   })
 }

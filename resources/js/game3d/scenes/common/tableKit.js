@@ -5,6 +5,7 @@
  */
 import * as art from '../../primitives/canvasArt.js'
 import { createMaterialSet } from '../../materials/presets.js'
+import { isPortraitAspect } from '../../core/viewport.js'
 
 export const FELT = { w: 16, zMin: -4.4, d: 8.8 }
 /** 면값별 보관 슬롯 x 좌표 (좌 3 / 우 3) */
@@ -23,7 +24,7 @@ export async function buildEnvironment(gr, holder) {
     holder.envRT = rt
     gr.bag.add(rt)
     gr.scene.environment = rt.texture
-    gr.scene.environmentIntensity = 0.32
+    gr.scene.environmentIntensity = 0.26
     env.dispose && env.dispose()
     pmrem.dispose()
   } catch { /* 환경맵 실패해도 직접광으로 렌더 */ }
@@ -33,7 +34,7 @@ export function buildLights(gr) {
   const { THREE } = gr
   const scene = gr.scene
   scene.add(new THREE.HemisphereLight(0xffe9c4, 0x14100d, 0.4))
-  const key = new THREE.SpotLight(0xfff0d2, 175, 40, 0.62, 0.7, 1.4)
+  const key = new THREE.SpotLight(0xfff0d2, 150, 40, 0.7, 0.95, 1.4)
   key.position.set(0, 13, 3.5)
   key.target.position.set(0, 0, 0.3)
   scene.add(key, key.target)
@@ -115,46 +116,68 @@ export function buildTable(gr, feltCanvas) {
 }
 
 /**
- * 관심영역(ROI) 모서리가 모두 화면에 들어오는 가장 가까운 거리를 이분탐색으로 찾아 카메라를 배치.
- * @returns {{hw:number, handW:number}}
+ * 카메라 사양(세 게임 공통): 긴 초점거리 원근 카메라 + 거의 수직 시점.
+ *  - fov 24° (이전 38°): 원근 왜곡/카드 가장자리 찌그러짐을 줄인다. 직교(Orthographic)는 깊이감이 없고 칩/카드 두께가
+ *    사라져 "3D 카지노" 느낌이 무너져서, 장초점 원근으로 직교에 가깝게(왜곡 최소) 가져간다.
+ *  - 고각: 가로 77°(수직에서 13° 기울임), 세로 80°(수직에서 10° 기울임)
  */
-export function fitCamera(gr, w, h) {
+export const CAMERA_SPEC = { fov: 24, pitchLandscapeDeg: 77, pitchPortraitDeg: 80, margin: 0.93, zoomInMin: 0.6, zoomOutMax: 1.25 }
+
+/**
+ * 관심영역(ROI) 모서리가 모두 화면에 들어오는 가장 가까운 거리를 이분탐색으로 찾아 카메라를 배치.
+ * opts.zoom (0.6~1.25): 사용자 줌(1=전체). opts.focus: [{x,y,z}] 가 주어지면 ROI 대신 그 점들에 맞춘다(내 카드 보기).
+ * 전체 보기(zoom>=1)는 항상 ROI 전체가 화면 안. 줌인(<1)은 사용자가 선택한 확대.
+ * @returns {{hw:number, handW:number, roiHW:number, portrait:boolean}}
+ */
+export function fitCamera(gr, w, h, opts = {}) {
   const { THREE } = gr
   const cam = gr.camera
+  const spec = CAMERA_SPEC
   const aspect = w / Math.max(1, h)
-  const portrait = aspect < 0.9
-  const roiHW = portrait ? 4.75 : Math.min(7.6, 3.6 * aspect + 1.5)
-  const pitch = ((portrait ? 68 : 52) * Math.PI) / 180
+  const portrait = isPortraitAspect(aspect)
+  const roiHW = portrait ? 4.5 : Math.min(7.6, 3.6 * aspect + 1.5)
+  const pitch = ((portrait ? spec.pitchPortraitDeg : spec.pitchLandscapeDeg) * Math.PI) / 180
+  if (cam.fov !== spec.fov) { cam.fov = spec.fov; cam.near = 1; cam.far = 400 }
+  cam.aspect = aspect
   const pts = []
-  for (const x of [-roiHW, roiHW]) for (const z of [-4.15, 4.05]) for (const y of [0, 0.9]) pts.push(new THREE.Vector3(x, y, z))
-  pts.push(new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(0, 0.9, -4.3))
-  const place = (d, tz) => {
-    cam.position.set(0, d * Math.sin(pitch), tz + d * Math.cos(pitch)); cam.lookAt(0, 0, tz)
+  if (opts.focus && opts.focus.length) for (const p of opts.focus) pts.push(new THREE.Vector3(p.x, p.y ?? 0, p.z))
+  else {
+    for (const x of [-roiHW, roiHW]) for (const z of [-4.15, 4.05]) for (const y of [0, 0.9]) pts.push(new THREE.Vector3(x, y, z))
+    pts.push(new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(0, 0.9, -4.3))
+  }
+  const place = (d, tz, tx = 0) => {
+    cam.position.set(tx, d * Math.sin(pitch), tz + d * Math.cos(pitch)); cam.lookAt(tx, 0, tz)
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
   }
-  const bounds = (d, tz) => {
-    place(d, tz)
-    let minY = 9, maxY = -9, maxX = 0
-    for (const p of pts) { const v = p.clone().project(cam); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); maxX = Math.max(maxX, Math.abs(v.x)) }
-    return { minY, maxY, maxX }
+  const bounds = (d, tz, tx) => {
+    place(d, tz, tx)
+    let minY = 9, maxY = -9, minX = 9, maxX = -9
+    for (const p of pts) { const v = p.clone().project(cam); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x) }
+    return { minY, maxY, minX, maxX }
   }
-  const M = 0.93
-  let tz = 0.1, d = 20
+  const M = spec.margin
+  // 화면 아래쪽 카메라 컨트롤이 가리는 높이(px). 가로로 넓은 화면은 모서리가 비어 있어 필요 없다.
+  const inset = aspect < 1.8 ? (2 * (opts.insetBottomPx ?? 0)) / Math.max(1, h) : 0
+  const focus = !!(opts.focus && opts.focus.length)
+  let tz = focus ? pts.reduce((a, p) => a + p.z, 0) / pts.length : 0.1, tx = 0, d = 20
   for (let iter = 0; iter < 3; iter++) {
-    let lo = 6, hi = 60
-    for (let i = 0; i < 22; i++) {
+    let lo = 6, hi = 220
+    for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2
-      const bd = bounds(mid, tz)
-      if (bd.maxX <= M && bd.minY >= -M && bd.maxY <= M) hi = mid; else lo = mid
+      const bd = bounds(mid, tz, tx)
+      if (Math.max(Math.abs(bd.minX), Math.abs(bd.maxX)) <= M && bd.minY >= -M + inset && bd.maxY <= M) hi = mid; else lo = mid
     }
     d = hi
-    const bd = bounds(d, tz)
-    tz += (bd.minY + bd.maxY) * 0.5 * -1.3
-    tz = Math.max(-1.5, Math.min(2.0, tz))
+    const bd = bounds(d, tz, tx)
+    tz += ((bd.minY + bd.maxY) * 0.5 - inset * 0.5) * -1.3
+    tz = Math.max(-4, Math.min(4, tz))
+    if (focus) { tx += (bd.minX + bd.maxX) * 0.5 * 0.9; tx = Math.max(-4, Math.min(4, tx)) }
   }
-  place(d, tz)
+  const zoom = Math.max(spec.zoomInMin, Math.min(spec.zoomOutMax, opts.zoom || 1))
+  d *= zoom
+  place(d, tz, tx)
   const tanV = Math.tan((cam.fov * Math.PI) / 360)
-  return { hw: Math.min(8, d * tanV * aspect * 0.98), handW: Math.min(7.2, Math.max(4.2, roiHW * 2 - 2.4)), roiHW }
+  return { hw: Math.min(8, d * tanV * aspect * 0.98), handW: Math.min(7.2, Math.max(4.2, roiHW * 2 - 2.4)), roiHW, portrait, d, pitchDeg: portrait ? spec.pitchPortraitDeg : spec.pitchLandscapeDeg }
 }
 
 /** 월드 좌표 → 캔버스 픽셀 */

@@ -43,7 +43,7 @@ export function createMaterialSet(gr) {
   return {
     feltBump, leatherBump,
     leather: gr.track(new THREE.MeshStandardMaterial({ color: 0x1a0f0c, roughness: 0.5, metalness: 0.05, bumpMap: leatherBump, bumpScale: 0.6 })),
-    brass: gr.track(new THREE.MeshStandardMaterial({ color: 0xe0b44a, roughness: 0.28, metalness: 1.0 })),
+    brass: gr.track(new THREE.MeshStandardMaterial({ color: 0xbf9638, roughness: 0.56, metalness: 0.9 })),
     /** 펠트는 호출 측 캔버스 텍스처(map)를 받아 만든다 */
     felt: (map) => gr.track(new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, bumpMap: feltBump, bumpScale: 0.35 })),
     dark: gr.track(new THREE.MeshStandardMaterial({ color: 0x120c0a, roughness: 0.5, metalness: 0.2 })),

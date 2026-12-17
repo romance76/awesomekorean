@@ -3,11 +3,13 @@
  *
  *  - ROI(좌석 카드/베팅/스택/정보 앵커 + 팟 등 "가려지면 안 되는 점")의 모든 점이 화면 여백(margin) 안에 들어오는
  *    가장 가까운 거리를 이분탐색으로 찾아 카메라를 배치한다 (화면 비율이 바뀌어도 동일 보장).
- *  - 사용자 조작(제한된 줌/각도): 좌우 회전 ±yawMax, 상하 ±pitchMax, 줌아웃만 허용(zoom ≥ 1).
+ *  - 사용자 조작: 줌(zoomInMin~zoomOutMax)만 제스처로 연결(한 손가락 드래그 회전은 기본 꺼짐). orbit() API 는 제한값(±yaw/±pitch) 안에서만 동작.
  *    어떤 조작 후에도 ROI 가 화면 밖으로 나가면 거리를 자동으로 늘려 "좌석/핵심 정보를 가리지 않는다"를 유지한다.
  *  - 프리셋: overview(전체), focus(subset ROI) — focus 는 일부 좌석/팟에 가까이 가는 명시적 모드.
  *  - 규칙/네트워크/씬 객체를 모른다. three 의 PerspectiveCamera 하나만 다룬다.
  */
+import { isPortraitAspect } from './viewport.js'
+
 export class CameraRig {
   /**
    * @param {object} THREE three 네임스페이스(동적 import 결과)
@@ -18,9 +20,17 @@ export class CameraRig {
     this.THREE = THREE
     this.camera = camera
     this.margin = o.margin ?? 0.93           // NDC 여백 (1.0 = 화면 끝)
-    this.landscapePitchDeg = o.landscapePitchDeg ?? 52
-    this.portraitPitchDeg = o.portraitPitchDeg ?? 68
-    this.limits = { yawDeg: o.yawDeg ?? 20, pitchDeg: o.pitchDeg ?? 8, zoomOutMax: o.zoomOutMax ?? 1.3 }
+    // 시점: 수직(90°)에서 약 13° 기울인 거의 탑다운(고각 77°). 긴 초점거리(좁은 FOV)로 원근 왜곡을 줄인다.
+    this.fovDeg = o.fovDeg ?? 24
+    this.landscapePitchDeg = o.landscapePitchDeg ?? 77
+    this.portraitPitchDeg = o.portraitPitchDeg ?? 80
+    // 사용자 조작은 작게: 좌우 ±yaw, 상하 ±pitch, 줌인 최대 1/zoomInMin 배, 줌아웃 최대 zoomOutMax 배
+    this.limits = { yawDeg: o.yawDeg ?? 10, pitchDeg: o.pitchDeg ?? 5, zoomOutMax: o.zoomOutMax ?? 1.25, zoomInMin: o.zoomInMin ?? 0.6 }
+    camera.fov = this.fovDeg
+    camera.near = 1
+    camera.far = 400
+    camera.updateProjectionMatrix()
+    this.insetBottomPx = o.insetBottomPx ?? 0
     this.roi = []                            // [{x,y,z}]
     this.aspect = 1
     this.user = { yaw: 0, pitch: 0, zoom: 1 } // 라디안/배율
@@ -34,7 +44,7 @@ export class CameraRig {
   setRoi(points) { this.roi = points.map((p) => this._vec(p)); this._base = null }
   _vec(p) { const v = new this.THREE.Vector3(p.x, p.y ?? 0, p.z); v.padPx = p.padPx || 0; v.padPy = p.padPy || 0; return v }
 
-  isPortrait(aspect = this.aspect) { return aspect < 0.9 }
+  isPortrait(aspect = this.aspect) { return isPortraitAspect(aspect) }
 
   /* ───────── 핵심 계산 ───────── */
   _place(d, target, yaw, pitch) {
@@ -61,12 +71,14 @@ export class CameraRig {
 
   _fits(points, margin = this.margin) {
     const b = this.bounds(points)
-    return b.maxAbsX <= margin && b.minY >= -margin && b.maxY <= margin
+    // 화면 아래쪽 오버레이(카메라 컨트롤)가 가리는 만큼 아래 여백을 더 둔다 (insetBottomPx)
+    const inset = this._h ? (2 * this.insetBottomPx) / this._h : 0
+    return b.maxAbsX <= margin && b.minY >= -margin + inset && b.maxY <= margin
   }
 
   /** points 가 모두 들어오는 최소 거리 d (target 고정) */
   _solveDistance(points, target, yaw, pitch) {
-    let lo = 4, hi = 80
+    let lo = 6, hi = 160
     for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2
       this._place(mid, target, yaw, pitch)
@@ -83,7 +95,8 @@ export class CameraRig {
       d = this._solveDistance(points, t, yaw, pitch)
       this._place(d, t, yaw, pitch)
       const b = this.bounds(points)
-      t.z += (b.minY + b.maxY) * 0.5 * -1.3
+      const inset = this._h ? (2 * this.insetBottomPx) / this._h : 0
+      t.z += ((b.minY + b.maxY) * 0.5 - inset * 0.5) * -1.3
       t.z = Math.max(-2.5, Math.min(2.5, t.z))
     }
     this._place(d, t, yaw, pitch)
@@ -122,7 +135,8 @@ export class CameraRig {
     let d = this._base.d * u.zoom
     this._place(d, target, yaw, pit)
     let guard = 0
-    while (!this._fits(pts) && guard++ < 40) { d *= 1.03; this._place(d, target, yaw, pit) }
+    // 사용자가 일부러 확대(zoom<1)한 경우는 존중한다. 그 외(전체 보기/줌아웃/회전)는 ROI 가 가려지지 않도록 거리를 늘린다.
+    if (u.zoom >= 1) while (!this._fits(pts) && guard++ < 60) { d *= 1.03; this._place(d, target, yaw, pit) }
     this._final = { d, target, yaw, pitch: pit }
   }
 
@@ -134,10 +148,15 @@ export class CameraRig {
     this.user.pitch = Math.max(-pmax, Math.min(pmax, this.user.pitch + dpitch))
     this._applyUser()
   }
-  zoomBy(factor) { // factor>1 = 멀어짐. 줌인(<1)은 overview 에서 허용하지 않음
-    this.user.zoom = Math.max(1, Math.min(this.limits.zoomOutMax, this.user.zoom * factor))
+  zoomBy(factor) { // factor>1 = 멀어짐, <1 = 가까워짐 (한계 안에서만)
+    this.user.zoom = Math.max(this.limits.zoomInMin, Math.min(this.limits.zoomOutMax, this.user.zoom * factor))
+    // 1.0 근처에서 "전체 보기"로 스냅 (미세 오차로 확대 상태가 남지 않게)
+    if (Math.abs(this.user.zoom - 1) < 0.04) this.user.zoom = 1
     this._applyUser()
   }
+  /** 사용자 조작을 모두 버리고 기본 프레이밍(현재 모드: 전체 또는 포커스)으로 */
+  reset() { this.resetUser() }
+  get zoomed() { return this.user.zoom !== 1 || this.user.yaw !== 0 || this.user.pitch !== 0 }
   resetUser() { this.user = { yaw: 0, pitch: 0, zoom: 1 }; this._applyUser() }
 
   /* ───────── 프리셋 ───────── */
@@ -157,7 +176,7 @@ export class CameraRig {
   project(p, w, h) { const v = new this.THREE.Vector3(p.x, p.y ?? 0, p.z).project(this.camera); return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h } }
 
   /* ───────── 포인터/휠/핀치 연결 (선택) ───────── */
-  attach(dom, { onChange } = {}) {
+  attach(dom, { onChange, orbit = false } = {}) {
     this.detach()
     const pts = new Map()
     let lastPinch = 0
@@ -167,7 +186,7 @@ export class CameraRig {
       const p = pts.get(e.pointerId); if (!p) return
       const dx = e.clientX - p.x, dy = e.clientY - p.y
       p.x = e.clientX; p.y = e.clientY
-      if (pts.size === 1) { this.orbit(-dx * 0.004, dy * 0.003); emit() }
+      if (pts.size === 1) { if (orbit) { this.orbit(-dx * 0.004, dy * 0.003); emit() } }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()]
         const dist = Math.hypot(a.x - b.x, a.y - b.y)

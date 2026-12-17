@@ -8,18 +8,23 @@
  */
 import { createCardKit, CARD } from '../../primitives/cards.js'
 import { createChipKit, decompose, CHIP } from '../../primitives/chips.js'
+import { isPortraitAspect } from '../../core/viewport.js'
 import * as art from '../../primitives/canvasArt.js'
 import { ease } from '../../core/Animator.js'
 import { disposeTree } from '../../core/resources.js'
+import { attachZoomGestures } from '../../core/zoomGestures.js'
 import { FELT, buildEnvironment, buildLights, buildTable, fitCamera } from '../common/tableKit.js'
 
+// 카드 한 장 = 1.4 x 1.96 (이전 대비 +40%). 위→아래: 딜러 칩 트레이 / 딜러 카드 / 내 카드 / 베팅 서클 / 내 칩 보관 줄.
+// 카드 영역과 베팅 서클·칩이 겹치지 않도록 z 를 재배치했다(딜러 -3.08..-1.12, 내 카드 -0.73..1.23, 베팅 서클 2.05..3.85).
 const L = {
-  dealerZ: -2.35,
-  playerZ: 0.65,
-  bet: { x: 0, z: 2.75 },
-  rackZ: -3.62,
-  bankZ: 3.3,
+  dealerZ: -2.1,
+  playerZ: 0.25,
+  bet: { x: 0, z: 2.95 },
+  rackZ: -3.78,
+  bankZ: 3.5,
 }
+const HAND_SPACING_MAX = 1.2
 /** 면값별 은행(내 칩 보관) 슬롯 x 좌표 — 베팅 서클을 비워 두고 좌우 3개씩 */
 const BANK_X = { 100: -3.9, 500: -3.1, 1000: -2.3, 5000: 2.3, 25000: 3.1, 100000: 3.9 }
 const BET_OFFSETS = [[0, 0], [-0.52, 0.12], [0.52, 0.12], [0, -0.5], [-0.3, 0.55], [0.3, 0.55]]
@@ -65,6 +70,7 @@ export class BlackjackScene {
     this.payGroup = new THREE.Group(); scene.add(this.payGroup)
     this.bankGroup = new THREE.Group(); scene.add(this.bankGroup)
     this.frame(gr.size ? gr.size.w : 800, gr.size ? gr.size.h : 600)
+    this._detachGestures = attachZoomGestures(gr.canvas, { zoomBy: (f) => this.zoomBy(f), reset: () => this.resetCamera() })
     gr.invalidate()
   }
 
@@ -94,7 +100,7 @@ export class BlackjackScene {
     const tray = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.6, 0.16, 1.2)), dark)
     tray.position.set(0, 0.08, L.rackZ); tray.receiveShadow = shadows; scene.add(tray)
     const lip = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.7, 0.05, 0.06)), this.goldMat)
-    lip.position.set(0, 0.17, L.rackZ + 0.62); scene.add(lip)
+    lip.position.set(0, 0.17, L.rackZ + 0.6); scene.add(lip)
     const values = [100, 500, 1000, 5000, 25000, 100000]
     values.forEach((v, i) => {
       const st = this.chips.makeStack(v, 6 + ((i * 3) % 5))
@@ -133,14 +139,22 @@ export class BlackjackScene {
   }
 
   /* ───────────────────────── 카메라/레이아웃 ───────────────────────── */
-  /** 카메라 맞춤은 공용 tableKit.fitCamera (ROI 모서리 투영 이분탐색) */
+  /** 카메라 맞춤은 공용 tableKit.fitCamera (ROI 모서리 투영 이분탐색). 사용자 조작(줌/리셋/내 카드 보기)만 반영, 자동 이동 없음 */
   frame(w, h) {
-    const { hw, handW } = fitCamera(this.gr, w, h)
+    const c = this.camOpts || (this.camOpts = { zoom: 1, view: 'table' })
+    const portrait = isPortraitAspect(w / Math.max(1, h))
+    const hx = portrait ? 4.0 : 5.2
+    const focus = c.view === 'hand' ? [{ x: -hx, z: L.playerZ - 1.4 }, { x: hx, z: L.playerZ - 1.4 }, { x: -hx, z: L.bankZ + 0.7 }, { x: hx, z: L.bankZ + 0.7 }, { x: hx, y: 0.9, z: L.bankZ + 0.7 }] : null
+    const { hw, handW } = fitCamera(this.gr, w, h, { zoom: c.zoom, focus, insetBottomPx: h < 360 ? 46 : 56 })
     this.hw = hw
     this.handW = handW
     this._anchorKey = ''
     this.gr.invalidate()
   }
+  zoomBy(f) { const c = this.camOpts || (this.camOpts = { zoom: 1, view: 'table' }); c.zoom = Math.max(0.6, Math.min(1.25, c.zoom * f)); if (Math.abs(c.zoom - 1) < 0.04) c.zoom = 1; this.frame(this.gr.size.w, this.gr.size.h) }
+  resetCamera() { this.camOpts = { zoom: 1, view: 'table' }; this.frame(this.gr.size.w, this.gr.size.h) }
+  setView(view) { this.camOpts = { zoom: 1, view: view === 'hand' ? 'hand' : 'table' }; this.frame(this.gr.size.w, this.gr.size.h) }
+  cameraState() { const c = this.camOpts || { zoom: 1, view: 'table' }; return { view: c.view, zoom: c.zoom, zoomed: c.zoom !== 1 || c.view !== 'table' } }
 
   /** GameRenderer.opts.onResize 에서 호출 */
   onResize(w, h) { if (this.cards) this.frame(w, h) }
@@ -149,7 +163,7 @@ export class BlackjackScene {
   _handLayout(who) {
     const n = this.hands[who].length
     const z = who === 'dealer' ? L.dealerZ : L.playerZ
-    const spacing = n <= 1 ? 0 : Math.min(0.66, (this.handW - CARD.w) / (n - 1))
+    const spacing = n <= 1 ? 0 : Math.min(HAND_SPACING_MAX, (this.handW - CARD.w) / (n - 1))
     return Array.from({ length: n }, (_, i) => ({
       x: (i - (n - 1) / 2) * spacing,
       y: 0.012 + CARD.d / 2 + i * (CARD.d + 0.006),
@@ -456,7 +470,7 @@ export class BlackjackScene {
     }
     const edge = (who) => {
       const n = this.hands[who].length
-      const spacing = n <= 1 ? 0 : Math.min(0.66, (this.handW - CARD.w) / (n - 1))
+      const spacing = n <= 1 ? 0 : Math.min(HAND_SPACING_MAX, (this.handW - CARD.w) / (n - 1))
       return ((n - 1) * spacing + CARD.w) / 2 + 0.75
     }
     const d = proj(-edge('dealer'), 0.1, L.dealerZ)
@@ -477,6 +491,7 @@ export class BlackjackScene {
 
   dispose() {
     this.dead = true
+    this._detachGestures && this._detachGestures()
     // 카드별 텍스처 정리 (나머지는 GameRenderer.dispose 가 씬 트리/레지스트리로 정리)
     ;[...this.hands.player, ...this.hands.dealer].filter(Boolean).forEach((c) => this.cards && this.cards.disposeCard(c.mesh))
     this.hands = { player: [], dealer: [] }

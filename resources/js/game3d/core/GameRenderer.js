@@ -46,6 +46,7 @@ export class GameRenderer {
     this.tier = opts.forceTier || detectTier()
     this.q = { ...TIER_SETTINGS[this.tier] }
     this.reducedMotion = prefersReducedMotion()
+    this.frameHooks = new Set()
     this.animator = new Animator({ instant: this.reducedMotion, onActivity: () => this.invalidate() })
     this.bag = new ResourceBag()
     this.textures = new Set()
@@ -89,7 +90,7 @@ export class GameRenderer {
     this.canvas.setAttribute('aria-label', '3D 블랙잭 테이블')
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.05
+    renderer.toneMappingExposure = 0.96
     renderer.shadowMap.enabled = !!this.q.shadows
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.maxAniso = Math.min(this.q.anisotropy, renderer.capabilities.getMaxAnisotropy())
@@ -169,6 +170,7 @@ export class GameRenderer {
     const dt = this._last == null ? 1 / 60 : Math.min(0.05, (t - this._last) / 1000)
     this._last = t
     const animating = this.animator.update(dt)
+    for (const f of this.frameHooks) f() // 장면이 렌더 직전에 동기화할 것(예: 카드 접촉 그림자)
     if (!this.contextLost) {
       const t0 = performance.now()
       this.renderer.render(this.scene, this.camera)
