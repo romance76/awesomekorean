@@ -32,6 +32,8 @@
         {{ notice }}
         <button v-if="ctxLost && lostTooLong" class="nbtn" @click="switchTo2D('graphics-lost')">2D로 계속하기</button>
       </div>
+    <CameraControls v-if="mode === '3d'" :view="camState.view" :dirty="camState.zoomed" :can-zoom-in="camState.zoom > 0.61" :can-zoom-out="camState.zoom < 1.24"
+        @zoom="onCamZoom" @view="onCamView" @reset="onCamReset" />
     </main>
 
     <HoldemControls class="hd-controls" :view="view" :busy="busy" :can-start="canStart" :can-act="canAct"
@@ -47,6 +49,7 @@
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Holdem2DTable from '../../components/holdem/Holdem2DTable.vue'
+import CameraControls from '../../components/game3d/CameraControls.vue'
 import HoldemControls from '../../components/holdem/HoldemControls.vue'
 import { useHoldemTable } from '../../composables/useHoldemTable.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
@@ -58,6 +61,11 @@ const { view, busy, canStart, canAct } = table
 table.setPresenter(null, sound)
 
 const glHost = ref(null)
+const camState = ref({ view: 'table', zoom: 1, zoomed: false })
+function syncCam() { if (!scene) return; const c = scene.cameraState(); const o = camState.value; if (c.view !== o.view || c.zoom !== o.zoom || c.zoomed !== o.zoomed) camState.value = c }
+function onCamZoom(f) { scene && scene.zoomBy(f); syncCam() }
+function onCamView(v) { scene && scene.setView(v); syncCam() }
+function onCamReset() { scene && scene.resetCamera(); syncCam() }
 const mode = ref('loading')
 const notice = ref('')
 const anchors = ref(null)
@@ -102,7 +110,7 @@ async function init3D() {
     if (!alive) return
     gr = await GameRenderer.create(glHost.value, {
       onResize: (w, h) => scene && scene.onResize(w, h),
-      onAfterRender: () => scene && scene.updateAnchors(),
+      onAfterRender: () => { if (scene) { scene.updateAnchors(); syncCam() } },
       onContextChange: ({ lost }) => {
         ctxLost.value = lost; clearTimeout(lostTimer)
         if (lost) {
@@ -189,6 +197,12 @@ onBeforeUnmount(() => {
 .notice { position: absolute; left: 12px; right: 12px; top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(8,12,10,.86); border: 1px solid rgba(240,200,98,.35); font-size: 12px; text-align: center; z-index: 3; }
 .nbtn { margin-left: 8px; min-height: 32px; padding: 0 10px; border-radius: 10px; background: #f0c862; color: #2b1c02; font-weight: 800; border: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 작은 화면(폰): 이름표를 한 줄로 낮춰 카드 위를 덜 가린다 */
+@media (max-width: 600px), (max-height: 520px) {
+  .tag-l { min-width: 0; padding: 3px 9px; font-size: 14px; white-space: nowrap; border-radius: 10px; }
+  .tag-l small { display: inline; margin-right: 5px; font-size: 10px; }
+  .tag-l .think, .tag-l .note { display: inline; margin: 0 0 0 6px; }
+}
 @media (orientation: landscape) and (max-height: 520px) {
   .hd-root { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); }
   .hd-head { grid-column: 1 / -1; padding: 4px 10px; } .hbtn { min-height: 34px; }

@@ -32,6 +32,8 @@
         {{ notice }}
         <button v-if="ctxLost && lostTooLong" class="nbtn" @click="switchTo2D('graphics-lost')">2D로 계속하기</button>
       </div>
+    <CameraControls v-if="mode === '3d'" :view="camState.view" :dirty="camState.zoomed" :can-zoom-in="camState.zoom > 0.61" :can-zoom-out="camState.zoom < 1.24"
+        @zoom="onCamZoom" @view="onCamView" @reset="onCamReset" />
     </main>
 
     <BlackjackControls class="bj-controls" :view="view" :busy="busy" :available="available" :can-deal="canDeal" :can-act="canAct"
@@ -52,6 +54,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import Blackjack2DTable from '../../components/blackjack/Blackjack2DTable.vue'
 import BlackjackControls from '../../components/blackjack/BlackjackControls.vue'
+import CameraControls from '../../components/game3d/CameraControls.vue'
 import { useBlackjackTable } from '../../composables/useBlackjackTable.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
 
@@ -67,6 +70,11 @@ table.setPresenter(null, sound)
 
 const stage = ref(null)
 const glHost = ref(null)
+const camState = ref({ view: 'table', zoom: 1, zoomed: false })
+function syncCam() { if (!scene) return; const c = scene.cameraState(); const o = camState.value; if (c.view !== o.view || c.zoom !== o.zoom || c.zoomed !== o.zoomed) camState.value = c }
+function onCamZoom(f) { scene && scene.zoomBy(f); syncCam() }
+function onCamView(v) { scene && scene.setView(v); syncCam() }
+function onCamReset() { scene && scene.resetCamera(); syncCam() }
 const mode = ref('loading') // loading | 3d | 2d
 const notice = ref('')
 const anchors = ref(null)
@@ -109,7 +117,7 @@ async function init3D() {
     if (!alive) return
     gr = await GameRenderer.create(glHost.value, {
       onResize: (w, h) => scene && scene.onResize(w, h),
-      onAfterRender: () => scene && scene.updateAnchors(),
+      onAfterRender: () => { if (scene) { scene.updateAnchors(); syncCam() } },
       onContextChange: ({ lost }) => {
         ctxLost.value = lost
         clearTimeout(lostTimer)

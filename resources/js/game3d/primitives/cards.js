@@ -8,11 +8,12 @@
  */
 import { makeCardFace, makeCardBack } from './canvasArt.js'
 
-export const CARD = { w: 1.0, h: 1.4, d: 0.014 }
+// 카드 크기: 이전 1.0 x 1.4 대비 +40% (가독성). 모든 장면의 간격/배치는 이 값을 기준으로 한다.
+export const CARD = { w: 1.4, h: 1.96, d: 0.018 }
 
 function buildCardGeometry(THREE) {
   const { w, h, d } = CARD
-  const r = 0.075
+  const r = 0.105
   const s = new THREE.Shape()
   const x0 = -w / 2, y0 = -h / 2
   s.moveTo(x0 + r, y0)
@@ -59,23 +60,52 @@ function buildCardGeometry(THREE) {
   return ng
 }
 
+/** 부드러운 모서리의 접촉 그림자 텍스처(알파만 사용) — 그림자 맵 대신 쓰는 가벼운 방식 */
+function makeShadowTexture(size = 128) {
+  const c = document.createElement('canvas'); c.width = c.height = size
+  const x = c.getContext('2d')
+  const g = x.createRadialGradient(size / 2, size / 2, size * 0.18, size / 2, size / 2, size * 0.5)
+  g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.55, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)')
+  x.fillStyle = g; x.fillRect(0, 0, size, size)
+  return c
+}
+
 export function createCardKit(gr) {
   const THREE = gr.THREE
   const geometry = gr.track(buildCardGeometry(THREE))
   const backTex = gr.track(new THREE.CanvasTexture(makeCardBack(gr.q.cardTex)))
   backTex.colorSpace = THREE.SRGBColorSpace
-  const backMat = gr.track(new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.5, metalness: 0.02 }))
+  const backMat = gr.track(new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.7, metalness: 0.0 }))
   const edgeMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xece4d0, roughness: 0.7 }))
   const shadows = !!gr.q.shadows
 
+  // 카드 접촉 그림자: 카드마다 얇은 평면 하나를 테이블 위(y=0.004)에 깔고 매 프레임 카드 위치/방향/높이를 따라가게 한다.
+  // (three 그림자 맵은 카드 텍스처 누수 때문에 쓰지 않는다 — 위 castShadow 주석 참고)
+  const shTex = gr.track(new THREE.CanvasTexture(makeShadowTexture(gr.tier === 'low' ? 64 : 128)))
+  const shGeo = gr.track(new THREE.PlaneGeometry(1, 1)); shGeo.rotateX(-Math.PI / 2)
+  const shMat = gr.track(new THREE.MeshBasicMaterial({ map: shTex, transparent: true, opacity: 0.62, depthWrite: false, color: 0x000000 }))
+  const shadowOf = new Map() // card mesh → shadow mesh
+  const syncShadows = () => {
+    for (const [card, sh] of shadowOf) {
+      const lift = Math.max(0, card.position.y - 0.02)
+      const sc = card.scale.x
+      const grow = 1 + Math.min(0.6, lift * 0.5)
+      sh.visible = card.visible && lift < 1.6
+      sh.position.set(card.position.x - 0.02, 0.006, card.position.z - 0.05 + lift * 0.25)
+      sh.rotation.y = card.rotation.y
+      sh.scale.set((CARD.w + 0.34) * sc * grow, 1, (CARD.h + 0.34) * sc * grow)
+    }
+  }
+  gr.frameHooks.add(syncShadows)
+
   return {
-    geometry,
+    geometry, syncShadows,
     /** 카드 한 장 생성. 기본은 뒷면이 위(face-down). */
     makeCard(card) {
       const tex = new THREE.CanvasTexture(makeCardFace(card, gr.q.cardTex))
       tex.colorSpace = THREE.SRGBColorSpace
       gr.track(tex)
-      const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.46, metalness: 0.0 })
+      const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.0 })
       const mesh = new THREE.Mesh(geometry, [front, backMat, edgeMat])
       mesh.rotation.z = Math.PI
       // 카드는 그림자를 "드리우지" 않는다(받기만 함). three 의 그림자 깊이 패스는 공유 깊이 머티리얼에 객체의
@@ -84,10 +114,13 @@ export function createCardKit(gr) {
       mesh.castShadow = false
       mesh.receiveShadow = shadows
       mesh.userData = { card, tex, front }
+      const sh = new THREE.Mesh(shGeo, shMat); sh.renderOrder = -1; sh.userData.cardShadow = true
+      gr.scene.add(sh); shadowOf.set(mesh, sh)
       return mesh
     },
     disposeCard(mesh) {
       if (!mesh) return
+      const sh = shadowOf.get(mesh); if (sh) { gr.scene.remove(sh); shadowOf.delete(mesh) }
       if (mesh.parent) mesh.parent.remove(mesh)
       const { tex, front } = mesh.userData
       if (front) front.dispose()

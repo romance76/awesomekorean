@@ -89,3 +89,36 @@ test('관전(mySeat=null)은 서버 좌석 번호를 그대로 슬롯으로 사�
   const L = createSeatLayout('holdem8')
   for (let s = 0; s < 8; s++) assert.equal(L.viewSlot(s, null), s)
 })
+
+// 베팅 링/칩 스택이 어떤 좌석의 손패(카드)와도 겹치지 않는다 — 카드와 칩/컨트롤이 서로 가리지 않게 (카메라·가독성 재설계)
+function circleHitsPoly(c, r, P) {
+  let inside = true, md = Infinity
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ex = b.x - a.x, ez = b.z - a.z
+    const t = Math.max(0, Math.min(1, ((c.x - a.x) * ex + (c.z - a.z) * ez) / (ex * ex + ez * ez)))
+    md = Math.min(md, Math.hypot(c.x - (a.x + t * ex), c.z - (a.z + t * ez)))
+    if (ex * (c.z - a.z) - ez * (c.x - a.x) < 0) inside = false
+  }
+  return inside || md < r
+}
+test('blackjack6(가로): 베팅 링(r=0.78)·칩 스택(r=0.55)이 모든 좌석 손패와 겹치지 않고, 베팅 링끼리도 겹치지 않음', () => {
+  const L = createSeatLayout('blackjack6')
+  for (let i = 0; i < L.count; i++) {
+    for (let j = 0; j < L.count; j++) {
+      const fp = L.handFootprint(j)
+      assert.ok(!circleHitsPoly(L.slots[i].anchors.bet, 0.78, fp), `bet ${i} overlaps hand ${j}`)
+      assert.ok(!circleHitsPoly(L.slots[i].anchors.stack, 0.55, fp), `stack ${i} overlaps hand ${j}`)
+      if (i < j) {
+        const a = L.slots[i].anchors.bet, b = L.slots[j].anchors.bet
+        assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 2 * 0.78, `bet rings ${i}/${j} overlap`)
+      }
+    }
+  }
+})
+test('blackjack6: 내 카드가 가장 크고(1.0) 다른 좌석은 0.85, 세로 화면은 추가 축소', () => {
+  const L = createSeatLayout('blackjack6')
+  assert.equal(L.scaleOf(L.heroSlot), 1)
+  for (let i = 0; i < L.count; i++) if (i !== L.heroSlot) assert.equal(L.scaleOf(i), 0.85)
+  const P = createSeatLayout('blackjack6', { portrait: true })
+  assert.ok(P.scaleOf(P.heroSlot) < 1)
+})
