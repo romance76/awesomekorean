@@ -9,7 +9,6 @@
             <option v-for="n in 6" :key="n - 1" :value="n - 1">AI {{ n - 1 }}명</option>
           </select>
         </label>
-        <button class="hbtn" :aria-pressed="focused" @click="toggleFocus" v-if="mode === '3d'" data-testid="bj6-focus">{{ focused ? '전체' : '확대' }}</button>
         <button class="hbtn icon" :aria-pressed="muted" :aria-label="muted ? '소리 켜기' : '소리 끄기'" @click="toggleMute" data-testid="bj6-mute">{{ muted ? '🔇' : '🔊' }}</button>
         <button class="hbtn" @click="toggleMode" :disabled="mode === 'loading'" data-testid="bj6-mode">{{ mode === '3d' ? '2D' : '3D' }}</button>
       </div>
@@ -36,6 +35,8 @@
         {{ notice }}
         <button v-if="ctxLost && lostTooLong" class="nbtn" @click="switchTo2D('graphics-lost')">2D로 계속하기</button>
       </div>
+    <CameraControls v-if="mode === '3d'" :view="camState.view" :dirty="camState.zoomed" :can-zoom-in="camState.zoom > 0.61" :can-zoom-out="camState.zoom < 1.24"
+        @zoom="onCamZoom" @view="onCamView" @reset="onCamReset" />
     </main>
 
     <BlackjackControls class="t6-controls" :view="view.controls" :busy="busy" :available="available" :can-deal="canDeal" :can-act="canAct"
@@ -55,6 +56,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import BlackjackControls from '../../components/blackjack/BlackjackControls.vue'
 import BlackjackSeatHud from '../../components/blackjack/BlackjackSeatHud.vue'
 import BlackjackTable2D from '../../components/blackjack/BlackjackTable2D.vue'
+import CameraControls from '../../components/game3d/CameraControls.vue'
 import { useBlackjackTable6 } from '../../composables/useBlackjackTable6.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
 
@@ -66,6 +68,11 @@ const { view, busy, available, canDeal, canAct, canDouble, bankrupt, dealerScore
 table.setPresenter(null, sound)
 
 const glHost = ref(null)
+const camState = ref({ view: 'table', zoom: 1, zoomed: false })
+function syncCam() { if (!scene) return; const c = scene.cameraState(); const o = camState.value; if (c.view !== o.view || c.zoom !== o.zoom || c.zoomed !== o.zoomed) camState.value = c }
+function onCamZoom(f) { scene && scene.zoomBy(f); syncCam() }
+function onCamView(v) { scene && scene.setView(v); syncCam() }
+function onCamReset() { scene && scene.resetCamera(); syncCam() }
 const mode = ref('loading')
 const notice = ref('')
 const anchors = ref(null)
@@ -74,7 +81,6 @@ const ctxLost = ref(false)
 const lostTooLong = ref(false)
 const liveText = ref('')
 const compact = ref(false)
-const focused = ref(false)
 let gr = null, scene = null, alive = true, lostTimer = 0
 
 const deltaText = computed(() => {
@@ -102,8 +108,8 @@ async function init3D() {
     ])
     if (!alive) return
     gr = await GameRenderer.create(glHost.value, {
-      onResize: (w, h) => { compact.value = w / Math.max(1, h) < 0.9 || w < 520; scene && scene.onResize(w, h) },
-      onAfterRender: () => scene && scene.updateAnchors(),
+      onResize: (w, h) => { compact.value = w / Math.max(1, h) < 1.05 || w < 520; scene && scene.onResize(w, h) },
+      onAfterRender: () => { if (scene) { scene.updateAnchors(); syncCam() } },
       onContextChange: ({ lost }) => {
         ctxLost.value = lost; clearTimeout(lostTimer)
         if (lost) {
@@ -120,7 +126,6 @@ async function init3D() {
     table.setPresenter(scene, sound)
     await table.attachScene(scene)
     mode.value = '3d'
-    focused.value = false
     gr.resize()
     if (typeof window !== 'undefined' && window.__GAME3D_DEBUG__) window.__bj6 = { table, gr, scene, view }
   } catch (e) {
@@ -139,7 +144,6 @@ function switchTo2D(reason, err) {
 }
 
 function toggleMode() { if (busy.value) return; if (mode.value === '3d') switchTo2D('forced'); else if (mode.value === '2d') init3D() }
-function toggleFocus() { focused.value = !focused.value; scene && scene.setFocus(focused.value) }
 function toggleMute() { muted.value = !muted.value; sound.setMuted(muted.value) }
 const onChip = (v) => { sound.resume(); table.addChip(v) }
 const onDeal = () => { sound.resume(); table.deal() }
@@ -180,8 +184,8 @@ onBeforeUnmount(() => {
 @media (max-width: 430px) { .tag { display: none; } .hbtn, .sel select { padding: 0 9px; } .hright { gap: 4px; } } .hbtn.icon { padding: 0; font-size: 16px; }
 .t6-stage { position: relative; flex: 1 1 0; min-height: 0; }
 .gl { position: absolute; inset: 0; }
-.result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 10px; padding: 6px 18px; border-radius: 16px; background: rgba(8,12,10,.86); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
-.r-title { font-size: 22px; font-weight: 900; color: #f0c862; } .r-sub { font-size: 14px; font-weight: 700; }
+.result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; align-items: baseline; gap: 10px; padding: 6px 18px; border-radius: 16px; width: max-content; max-width: calc(100% - 16px); background: rgba(8,12,10,.86); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
+.r-title { font-size: 22px; font-weight: 900; color: #f0c862; white-space: nowrap; } .r-sub { font-size: 14px; font-weight: 700; white-space: nowrap; }
 .r-lose .r-title, .r-bust .r-title { color: #ff8d98; } .r-push .r-title { color: #cfd6d2; }
 .turn { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 14px; border-radius: 99px; background: rgba(8,12,10,.85); border: 1px solid rgba(255,241,168,.6); font-size: 12px; font-weight: 700; pointer-events: none; }
 .pop-enter-active { transition: transform .28s cubic-bezier(.2,1.4,.4,1), opacity .2s; } .pop-leave-active { transition: opacity .15s; }

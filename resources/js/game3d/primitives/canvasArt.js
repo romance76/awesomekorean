@@ -6,6 +6,7 @@
 export const RED = '#bd1230'
 export const BLACK = '#15171d'
 const SERIF = '"Playfair Display","Didot","Bodoni 72","Georgia","Times New Roman",serif'
+const SANS_BOLD = '"Helvetica Neue","Arial Black","Segoe UI","Noto Sans KR",system-ui,sans-serif'
 const SANS = '"Helvetica Neue","Segoe UI","Noto Sans KR",system-ui,sans-serif'
 
 export const isRed = (suit) => suit === '♥' || suit === '♦'
@@ -77,10 +78,10 @@ export function makeCardFace(card, w = 384) {
   // 바탕: 상아색 + 은은한 안쪽 음영
   roundRect(ctx, 0, 0, w, h, r)
   const bg = ctx.createLinearGradient(0, 0, w, h)
-  bg.addColorStop(0, '#fffdf7'); bg.addColorStop(1, '#f1ead9')
+  bg.addColorStop(0, '#fbf8ee'); bg.addColorStop(1, '#eee6d2') // 순백 대신 약간 따뜻한 종이색(눈부심 감소, 잉크 대비는 16:1 이상)
   ctx.fillStyle = bg; ctx.fill()
   ctx.save(); roundRect(ctx, 0, 0, w, h, r); ctx.clip()
-  ctx.strokeStyle = 'rgba(120,100,60,0.28)'; ctx.lineWidth = w * 0.02
+  ctx.strokeStyle = 'rgba(70,55,30,0.55)'; ctx.lineWidth = w * 0.022
   roundRect(ctx, w * 0.012, w * 0.012, w - w * 0.024, h - w * 0.024, r); ctx.stroke()
   ctx.restore()
 
@@ -89,12 +90,13 @@ export function makeCardFace(card, w = 384) {
   const corner = () => {
     ctx.fillStyle = col
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.font = `700 ${rank === '10' ? w * 0.19 : w * 0.23}px ${SERIF}`
+    // 모서리 인덱스: 카드가 겹쳐져도 보이도록 크게(폭의 ~30%) + 굵은 산세리프 계열
+    ctx.font = `800 ${rank === '10' ? w * 0.27 : w * 0.34}px ${SANS_BOLD}`
     ctx.fillText(rank, 0, 0)
-    ctx.save(); ctx.translate(0, w * 0.2); drawSuit(ctx, card.suit, w * 0.17, col); ctx.restore()
+    ctx.save(); ctx.translate(0, w * 0.285); drawSuit(ctx, card.suit, w * 0.25, col); ctx.restore()
   }
-  ctx.save(); ctx.translate(w * 0.115, h * 0.075); corner(); ctx.restore()
-  ctx.save(); ctx.translate(w - w * 0.115, h - h * 0.075); ctx.rotate(Math.PI); corner(); ctx.restore()
+  ctx.save(); ctx.translate(w * 0.155, h * 0.095); corner(); ctx.restore()
+  ctx.save(); ctx.translate(w - w * 0.155, h - h * 0.095); ctx.rotate(Math.PI); corner(); ctx.restore()
 
   const face = rank === 'J' || rank === 'Q' || rank === 'K'
   if (face) {
@@ -274,7 +276,6 @@ export function makeFeltTexture(w = 2048, h = 1100, worldW = 16, worldD = 8.8, b
   ctx.font = `600 ${S * 0.17}px ${SERIF}`; ctx.textAlign = 'center'
   ctx.fillText('DEALER MUST HIT ON 16 AND STAND ON ALL 17', X(0), Z(-0.95))
   ctx.font = `600 ${S * 0.14}px ${SANS}`; ctx.fillStyle = 'rgba(244,236,208,0.55)'
-  ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(3.95))
 
   // 얇은 금색 안쪽 라인
   ctx.strokeStyle = 'rgba(233,196,106,0.35)'; ctx.lineWidth = S * 0.012
@@ -319,8 +320,11 @@ export function makeSparkTexture(s = 64) {
   return c
 }
 
-/** 홀덤 테이블 펠트: 팟 원 + 문구. 좌표계는 makeFeltTexture 와 동일(월드 x∈[-8,8], z∈[zMin, zMin+worldD]) */
-export function makeHoldemFelt(w = 2048, h = 1100, worldW = 16, worldD = 8.8, zMin = -4.4) {
+/**
+ * 홀덤 테이블 펠트: 커뮤니티 카드 자리표시 + 팟 영역 + 베팅 영역 + 문구. 좌표계는 makeFeltTexture 와 동일(월드 x∈[-8,8], z∈[zMin, zMin+worldD]).
+ * lay = { card:{w,h}, com:{spacing,z}, pot:{x,z}, bets:[{x,z}], title:{z} } — 장면(HoldemScene)의 배치 상수와 같은 값을 넘긴다.
+ */
+export function makeHoldemFelt(lay, w = 2048, h = 1100, worldW = 16, worldD = 8.8, zMin = -4.4) {
   const c = canvas(w, h)
   const ctx = c.getContext('2d')
   const X = (x) => ((x + worldW / 2) / worldW) * w
@@ -335,23 +339,28 @@ export function makeHoldemFelt(w = 2048, h = 1100, worldW = 16, worldD = 8.8, zM
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i] += n * 0.5; d[i + 1] += n; d[i + 2] += n * 0.7 }
   ctx.putImageData(img, 0, 0)
-  ctx.strokeStyle = 'rgba(233,196,106,0.8)'; ctx.fillStyle = 'rgba(233,196,106,0.8)'
-  // 팟 영역
-  ctx.lineWidth = S * 0.03
-  ctx.beginPath(); ctx.ellipse(X(0), Z(0.45), S * 1.5, S * 0.62, 0, 0, Math.PI * 2); ctx.stroke()
-  ctx.font = `700 ${S * 0.2}px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  ctx.fillText('POT', X(0), Z(-0.05))
-  // 커뮤니티 카드 자리표시
-  ctx.lineWidth = S * 0.012; ctx.strokeStyle = 'rgba(233,196,106,0.35)'
+  const L = lay || { card: { w: 1.4, h: 1.96 }, com: { spacing: 1.65, z: -0.5 }, pot: { x: 5.7, z: -0.5 }, bets: [{ x: 3.5, z: -2.55 }, { x: 3.5, z: 1.95 }], title: { z: 1.05 } }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  // 커뮤니티 카드 자리표시 5칸 (카드와 같은 크기·간격)
+  ctx.lineWidth = S * 0.018; ctx.strokeStyle = 'rgba(233,196,106,0.4)'
   for (let i = 0; i < 5; i++) {
-    const cx = X((i - 2) * 1.25), cz = Z(-0.85)
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - S * 0.5, cz - S * 0.7, S * 1.0, S * 1.4, S * 0.07) : ctx.rect(cx - S * 0.5, cz - S * 0.7, S * 1.0, S * 1.4); ctx.stroke()
+    const cx = X((i - 2) * L.com.spacing), cz = Z(L.com.z), cw = L.card.w * S, ch = L.card.h * S
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - cw / 2, cz - ch / 2, cw, ch, S * 0.1) : ctx.rect(cx - cw / 2, cz - ch / 2, cw, ch); ctx.stroke()
   }
-  ctx.fillStyle = 'rgba(244,236,208,0.55)'
-  ctx.font = `700 ${S * 0.3}px ${SERIF}`
-  ctx.fillText("TEXAS HOLD'EM", X(0), Z(1.18))
-  ctx.font = `600 ${S * 0.14}px ${SANS}`; ctx.fillStyle = 'rgba(244,236,208,0.5)'
-  ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(3.98))
+  // 팟 영역: 굵은 이중 링 (칩 줄·베팅 영역과 구분)
+  ctx.strokeStyle = 'rgba(233,196,106,0.85)'; ctx.lineWidth = S * 0.04
+  ctx.beginPath(); ctx.arc(X(L.pot.x), Z(L.pot.z), S * 1.05, 0, Math.PI * 2); ctx.stroke()
+  ctx.lineWidth = S * 0.014
+  ctx.beginPath(); ctx.arc(X(L.pot.x), Z(L.pot.z), S * 0.9, 0, Math.PI * 2); ctx.stroke()
+  // 베팅 영역: 점선 링 (팟과 다른 모양)
+  ctx.strokeStyle = 'rgba(244,236,208,0.55)'; ctx.lineWidth = S * 0.022; ctx.setLineDash([S * 0.1, S * 0.08])
+  for (const b of L.bets) { ctx.beginPath(); ctx.arc(X(b.x), Z(b.z), S * 0.72, 0, Math.PI * 2); ctx.stroke() }
+  ctx.setLineDash([])
+  ctx.fillStyle = 'rgba(244,236,208,0.6)'; ctx.font = `700 ${S * 0.14}px ${SANS}`
+  for (const b of L.bets) ctx.fillText('BET', X(b.x), Z(b.z))
+  ctx.fillStyle = 'rgba(244,236,208,0.5)'
+  ctx.font = `700 ${S * 0.26}px ${SERIF}`
+  ctx.fillText("TEXAS HOLD'EM", X(0), Z(L.title.z))
   return c
 }
 
@@ -372,11 +381,10 @@ export function makeBlackjackTableFelt(w = 2048, h = 1100, worldW = 16, worldD =
   for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i] += n * 0.5; d[i + 1] += n; d[i + 2] += n * 0.7 }
   ctx.putImageData(img, 0, 0)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  ctx.fillStyle = 'rgba(244,236,208,0.85)'; ctx.font = `700 ${S * 0.27}px ${SERIF}`
-  ctx.fillText('BLACKJACK PAYS 3 TO 2', X(0), Z(-0.55))
-  ctx.fillStyle = 'rgba(233,196,106,0.85)'; ctx.font = `600 ${S * 0.17}px ${SERIF}`
-  ctx.fillText('DEALER MUST HIT ON 16 AND STAND ON ALL 17', X(0), Z(-0.1))
-  ctx.font = `600 ${S * 0.14}px ${SANS}`; ctx.fillStyle = 'rgba(244,236,208,0.5)'
-  ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(4.05))
+  // 딜러 손패(-3.2..-1.2)와 좌석 베팅 링(z>-0.4) 사이의 좁은 띠에 두 줄만 둔다
+  ctx.fillStyle = 'rgba(244,236,208,0.85)'; ctx.font = `700 ${S * 0.2}px ${SERIF}`
+  ctx.fillText('BLACKJACK PAYS 3 TO 2', X(0), Z(-0.98))
+  ctx.fillStyle = 'rgba(233,196,106,0.85)'; ctx.font = `600 ${S * 0.125}px ${SERIF}`
+  ctx.fillText('DEALER MUST HIT ON 16 AND STAND ON ALL 17', X(0), Z(-0.68))
   return c
 }

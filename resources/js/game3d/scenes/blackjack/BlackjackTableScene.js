@@ -10,13 +10,14 @@
 import { createCardKit, CARD } from '../../primitives/cards.js'
 import { createChipKit } from '../../primitives/chips.js'
 import { ChipStackSet } from '../../primitives/ChipStack.js'
+import { isPortraitAspect } from '../../core/viewport.js'
 import * as art from '../../primitives/canvasArt.js'
 import { ease } from '../../core/Animator.js'
 import { CameraRig } from '../../core/CameraRig.js'
 import { createSeatLayout } from '../../seats/SeatLayout.js'
 import { buildEnvironment, buildLights, buildTable, buildDealerProps, projectTo } from '../common/tableKit.js'
 
-const DEALER_Z = -2.5
+const DEALER_Z = -2.2
 const DEALER_HAND_W = 4.6
 
 export class BlackjackTableScene {
@@ -47,14 +48,14 @@ export class BlackjackTableScene {
     await buildEnvironment(gr, this.holder)
     buildLights(gr)
     this.goldMat = buildTable(gr, art.makeBlackjackTableFelt())
-    this.props = buildDealerProps(gr, this.chips, this.goldMat)
+    this.props = buildDealerProps(gr, this.chips, this.goldMat, { rackZ: -3.85 })
     this.shoe = this.props.shoe
     this.group = new THREE.Group(); gr.scene.add(this.group)
     this.stacks = new ChipStackSet(gr, this.chips, { capacity: 700 })
     this._buildRings()
-    this.rig = new CameraRig(THREE, gr.camera)
+    this.rig = new CameraRig(THREE, gr.camera, { insetBottomPx: 0 })
     this._applyLayout(gr.size ? gr.size.w : 800, gr.size ? gr.size.h : 600)
-    this.rig.attach(gr.canvas, { onChange: () => { this._anchorKey = ''; gr.invalidate() } })
+    this.rig.attach(gr.canvas, { onChange: () => { this.viewChosen = true; this._anchorKey = ''; gr.invalidate() } })
     this.ready = true
     gr.invalidate()
   }
@@ -73,7 +74,7 @@ export class BlackjackTableScene {
 
   /** 화면 비율(가로/세로)에 맞는 좌석 레이아웃으로 교체하고 카메라를 맞춘다 */
   _applyLayout(w, h) {
-    const portrait = w / Math.max(1, h) < 0.9
+    const portrait = isPortraitAspect(w / Math.max(1, h))
     if (!this.layout || this.layout.portrait !== portrait) {
       this.layout = createSeatLayout('blackjack6', { portrait })
       this._relayoutAll()
@@ -83,13 +84,24 @@ export class BlackjackTableScene {
     // 딜러 쪽: 칩 트레이·딜러 카드는 항상, 카드 슈/폐기 트레이는 가로 화면에서만 필수 영역으로 본다
     if (portrait) roi.push({ x: -2.6, y: 0.4, z: -3.9 }, { x: 2.6, y: 0.4, z: -3.9 })
     else roi.push({ x: -3.2, y: 0.4, z: -3.9 }, { x: 3.2, y: 0.4, z: -3.9 }, { x: this.shoe.x, y: 0.6, z: this.shoe.z }, { x: -this.shoe.x, y: 0.2, z: this.shoe.z })
+    this.rig.insetBottomPx = w / Math.max(1, h) < 1.8 ? (h < 360 ? 46 : 56) : 0 // 아래 카메라 컨트롤 높이
     this.rig.setRoi(roi)
     this.rig.resize(w, h)
+    // 작은 화면(폰 세로/가로)은 6좌석 전체 보기에서 카드가 너무 작아지므로, 사용자가 직접 고르기 전까지는 "내 카드" 보기로 시작한다.
+    const small = portrait || h < 440 // 폰 가로(낮은 스테이지)도 6좌석 전체 보기에서는 카드가 너무 작다
+    if (!this.viewChosen && this.focused !== small) this.setFocus(small)
+    else if (this.focused) this.setFocus(true)
     this._anchorKey = ''
     this.gr.invalidate()
   }
 
   onResize(w, h) { if (this.ready) this._applyLayout(w, h) }
+
+  /* ───────── 카메라 사용자 조작 API (공통 CameraControls 와 같은 이름) ───────── */
+  zoomBy(f) { if (!this.rig) return; this.viewChosen = true; this.rig.zoomBy(f); this._anchorKey = ''; this.gr.invalidate() }
+  resetCamera() { this.viewChosen = true; this.focused = false; this.rig.overview(); this._anchorKey = ''; this.gr.invalidate() }
+  setView(view) { this.viewChosen = true; this.setFocus(view === 'hand') }
+  cameraState() { if (!this.rig) return { view: 'table', zoom: 1, zoomed: false }; return { view: this.focused ? 'hand' : 'table', zoom: this.rig.user.zoom, zoomed: !!this.focused || this.rig.zoomed } }
 
   /** 내 자리 확대(focus): 내 좌석 + 딜러 영역만 화면에 맞춘다. 끄면 전체 보기(모든 좌석 보장)로 복귀. */
   setFocus(on) {
@@ -99,7 +111,8 @@ export class BlackjackTableScene {
       this.rig.focus([
         { x: a.cards.x, y: 0.4, z: a.cards.z }, { x: a.bet.x, y: 0.4, z: a.bet.z }, { x: a.stack.x, y: 0.4, z: a.stack.z },
         { x: a.info.x, y: 0.3, z: a.info.z, padPx: 44, padPy: 22 },
-        { x: -1.6, y: 0.4, z: DEALER_Z }, { x: 1.6, y: 0.4, z: DEALER_Z },
+        // 딜러 손패 윗변(카드 높이 1.96 의 절반)까지 포함
+        { x: -2.2, y: 0.4, z: DEALER_Z - 1.05 }, { x: 2.2, y: 0.4, z: DEALER_Z - 1.05 },
       ], 'hero')
     } else this.rig.overview()
     this._anchorKey = ''; this.gr.invalidate()
@@ -111,15 +124,17 @@ export class BlackjackTableScene {
 
   _handPos(seat, i, n) {
     const L = this.layout, s = this._slot(seat)
-    const sc = L.cardScale, sp = L.spec.hand.spacing * sc
+    const sc = s.scale
+    // 한 줄 배치: 3장까지는 기본 간격, 4장 이상은 "3장 폭 + 0.6" 안에서 더 촘촘히(인접 좌석·베팅 링을 침범하지 않도록 한 줄 유지)
+    const base = L.spec.hand.spacing * sc
+    const maxW = (CARD.w + 2 * L.spec.hand.spacing) * sc + 0.6
+    const sp = n <= 3 ? base : Math.max(0.3 * sc, Math.min(base, (maxW - CARD.w * sc) / (n - 1)))
     const c = s.anchors.cards, ca = Math.cos(s.facing), sa = Math.sin(s.facing)
-    let lx, lz = 0
-    if (i < 3) { const cols = Math.min(n, 3); lx = (i - (cols - 1) / 2) * sp }
-    else { const m = n - 3; lx = (i - 3 - (m - 1) / 2) * sp; lz = -0.5 * sc } // 4장째부터 딜러 쪽(중심 방향)으로 한 줄 더
+    const lx = (i - (n - 1) / 2) * sp, lz = 0
     return { x: c.x + lx * ca + lz * sa, y: 0.012 + CARD.d / 2 + i * (CARD.d + 0.006), z: c.z - lx * sa + lz * ca, rotY: s.facing, scale: sc }
   }
   _dealerPos(i, n) {
-    const sp = Math.min(0.66, (DEALER_HAND_W - CARD.w) / Math.max(1, n - 1))
+    const sp = Math.min(1.2, (DEALER_HAND_W - CARD.w) / Math.max(1, n - 1))
     return { x: (i - (n - 1) / 2) * (n <= 1 ? 0 : sp), y: 0.012 + CARD.d / 2 + i * (CARD.d + 0.006), z: DEALER_Z, rotY: 0, scale: 1 }
   }
 
@@ -148,6 +163,7 @@ export class BlackjackTableScene {
     const s = this._slot(this.active)
     this.turnRing.visible = true
     this.turnRing.position.set(s.anchors.cards.x, 0.025, s.anchors.cards.z)
+    this.turnRing.scale.setScalar(s.scale * 1.4) // 손패 전체를 감싸는 크기(내 손패 > 다른 좌석)
     this.gr.invalidate()
   }
 
@@ -157,7 +173,12 @@ export class BlackjackTableScene {
     await this.clearCards(false)
     seats.forEach((s) => { this.controllers[s.index] = s.controller; this.stack[s.index] = s.chips; this.bet[s.index] = 0 })
     this.active = null
-    for (let i = 0; i < 6; i++) { this.rings[i].visible = this.controllers[i] !== 'empty'; this.rings[i].material = this.ringMat; this._renderSeatChips(i) }
+    for (let i = 0; i < 6; i++) {
+      this.rings[i].visible = this.controllers[i] !== 'empty'; this.rings[i].material = this.ringMat
+      // (버그 수정) 가로 화면에서는 _relayoutAll 이 불리지 않아 베팅 링이 전부 원점(테이블 중앙)에 겹쳐 있었다 → 좌석 베팅 자리에 배치
+      const b = this._slot(i).anchors.bet; this.rings[i].position.set(b.x, 0.02, b.z)
+      this._renderSeatChips(i)
+    }
     this._moveTurnRing()
   }
 
