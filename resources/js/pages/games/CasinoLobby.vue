@@ -36,8 +36,8 @@
         <span class="card-type-badge">{{ g.typeLabel }}</span>
       </div>
 
-      <!-- 베팅 금액 선택 -->
-      <div class="bet-row">
+      <!-- 베팅 금액 선택 (연습 카드는 가상 칩만 쓰므로 없음) -->
+      <div v-if="!g.practice" class="bet-row">
         <div class="bet-label">베팅 금액</div>
         <div class="bet-chips">
           <button v-for="b in g.bets" :key="b"
@@ -48,8 +48,17 @@
         </div>
       </div>
 
+      <!-- 연습(가상 칩) 카드: 게임머니·포커칩·지갑과 무관 -->
+      <div v-if="g.practice" class="enter-row practice-row">
+        <div class="require-info">
+          <span class="req-label">연습</span>
+          <span class="req-value">🎮 가상 칩 · 머니 무관</span>
+        </div>
+        <button class="enter-btn" @click="enter(g)" :data-testid="'lobby-enter-' + g.key">연습 입장 →</button>
+      </div>
+
       <!-- 요구 게임머니(또는 포커칩) + 입장 -->
-      <div class="enter-row">
+      <div v-else class="enter-row">
         <div class="require-info">
           <span class="req-label">필요</span>
           <span class="req-value" :class="{ insufficient: selectedBet[g.key] > balanceFor(g) }">
@@ -132,6 +141,17 @@ const games = [
     path: '/games/holdem',
   },
   {
+    key: 'holdem9',
+    guestOk: true,
+    practice: true, // 가상 칩 연습(지갑/서버 호출 없음) — 베팅 금액 선택·잔액 확인 없음
+    name: '홀덤 9인 3D',
+    icon: '♦️',
+    description: '9인 테이블 · AI 연습',
+    typeLabel: '연습',
+    bets: [],
+    path: '/games/holdem9',
+  },
+  {
     key: 'gostop',
     guestOk: true, // 로그인 없이 체험 입장 가능(서버에 판돈을 걸지 않는 연습)
     name: '고스톱',
@@ -181,6 +201,7 @@ async function loadWallet() {
 }
 
 function enter(g) {
+  if (g.practice) { router.push({ path: g.path }); return } // 연습 게임은 베팅 쿼리 없음
   // 베팅 선택을 쿼리로 전달 (각 게임이 읽어서 기본값으로 사용)
   router.push({ path: g.path, query: { bet: selectedBet[g.key] } })
 }
@@ -246,6 +267,8 @@ onMounted(loadWallet)
 .card-info { flex: 1; min-width: 0; }
 .card-title { font-size: 17px; font-weight: 900; color: #191F28; }
 .card-desc { font-size: 11px; color: #8B95A1; margin-top: 2px; }
+.practice-row .req-value { color: #0A7A4B; font-size: 12.5px; white-space: nowrap; }
+.practice-row .enter-btn { white-space: nowrap; }
 .card-type-badge { background: #FFF4EC; color: #E04E00; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 10px; border: 1px solid #FFDFC9; flex-shrink: 0; }
 
 .bet-row { border-top: 1px solid #F2F4F6; padding-top: 12px; }
