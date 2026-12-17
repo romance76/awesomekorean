@@ -713,6 +713,14 @@ function triggerAiTurn() {
       return
     }
 
+    // 추가 칩이 없는 "0칩 레이즈"는 콜/체크로 취급한다. 그렇지 않으면 AI 핸드가 강할 때(>0.75)
+    // 프리플랍·올인 상황에서 다시 플레이어 차례가 되어 체크/콜을 눌러도 영원히 진행되지 않는다.
+    if (decision.action === 'raise' && decision.amount - aiRoundBet.value <= 0) {
+      placeBet('ai', aiToCall)
+      advancePhase()
+      return
+    }
+
     if (decision.action === 'raise') {
       const extra = decision.amount - aiRoundBet.value
       placeBet('ai', Math.max(0, extra))
