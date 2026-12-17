@@ -122,3 +122,16 @@ test('blackjack6: 내 카드가 가장 크고(1.0) 다른 좌석은 0.85, 세로
   const P = createSeatLayout('blackjack6', { portrait: true })
   assert.ok(P.scaleOf(P.heroSlot) < 1)
 })
+
+test('holdem9: 9좌석, 내 좌석=슬롯0(아래 중앙)·가장 큰 카드, 가로·세로 모두 손패 겹침 없음, 베팅 링이 어떤 손패와도 겹치지 않음', () => {
+  for (const portrait of [false, true]) {
+    const L = createSeatLayout('holdem9', { portrait })
+    assert.equal(L.count, 9); assert.equal(L.heroSlot, 0)
+    assert.ok(L.slots[0].pos.z > 3 && Math.abs(L.slots[0].pos.x) < 1e-9, 'hero at bottom center')
+    for (let i = 1; i < 9; i++) assert.ok(L.scaleOf(0) > L.scaleOf(i))
+    for (let i = 0; i < 9; i++) for (let j = i + 1; j < 9; j++) assert.ok(!polysOverlap(L.handFootprint(i), L.handFootprint(j)), `holdem9 portrait=${portrait} hands ${i}/${j}`)
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) assert.ok(!circleHitsPoly(L.slots[i].anchors.bet, 0.45, L.handFootprint(j)), `holdem9 portrait=${portrait} bet ${i} overlaps hand ${j}`)
+    // 커뮤니티 카드 줄(x∈[-4.0,4.0], z∈[-1.3,0.7]) 안에 AI 베팅 링 중심이 들어오지 않는다(가로, 가장자리 접촉은 허용)
+    if (!portrait) for (let i = 1; i < 9; i++) { const b = L.slots[i].anchors.bet; assert.ok(!(Math.abs(b.x) < 3.9 && b.z > -1.3 && b.z < 0.7), `bet ${i} on community row ${b.x.toFixed(2)},${b.z.toFixed(2)}`) }
+  }
+})
