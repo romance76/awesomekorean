@@ -53,4 +53,5 @@ watch(() => props.messages.length, async () => { await nextTick(); const el = li
 .send { display: flex; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); } .send input { flex: 1; min-width: 0; min-height: 36px; border-radius: 8px; padding: 0 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); color: #fff; font-size: 16px; -webkit-user-select: text; user-select: text; } .send input:focus { outline: 2px solid #3b82f6; outline-offset: 0; }
 .send button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 0; background: #2563eb; color: #fff; font-weight: 700; font-size: 13px; } .send button:disabled { opacity: .4; }
 @media (min-width: 1100px) { .send input { font-size: 13px; } }
+@media (max-height: 520px) { .info { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; padding: 6px 12px; } .info .ttl { grid-column: 1 / -1; margin-bottom: 2px; } .quick { flex-wrap: nowrap; overflow-x: auto; } .quick button { flex: none; } }
 </style>
