@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { positionLabels, personaFor, coachFor, AI_NAMES, HERO, posIndexOf } from '../tableMeta.js'
+import { positionLabels, personaFor, coachFor, AI_NAMES, HERO, posIndexOf, turnTimerState } from '../tableMeta.js'
 import { createTableChat, MAX_LEN, QUICK_CHAT } from '../tableChat.js'
 
 const live = (n, total = 9) => Array.from({ length: total }, (_, i) => i < n)
@@ -61,4 +61,18 @@ test('chat: 전송 transport 와 수신, 음소거, 개수 상한', () => {
   assert.ok(typeof chat.chatter(1, 'a', 'b', 'fold', 1) === 'string')
   chat.dispose(); assert.equal(cb, null)
   assert.ok(QUICK_CHAT.length >= 4)
+})
+
+test('turnTimerState: 15초 카운트다운, 색 단계, 0 미만 없음', () => {
+  assert.deepEqual(turnTimerState(0), { remaining: 15, frac: 1, level: 'ok' })
+  assert.equal(turnTimerState(1).remaining, 15)            // 시작 직후도 15
+  assert.equal(turnTimerState(999).remaining, 15)
+  assert.equal(turnTimerState(1000).remaining, 14)
+  assert.equal(turnTimerState(4999).level, 'ok'); assert.equal(turnTimerState(5000).remaining, 10)
+  assert.equal(turnTimerState(5001).level, 'warn')
+  assert.equal(turnTimerState(10000).remaining, 5); assert.equal(turnTimerState(10000).level, 'danger')
+  const end = turnTimerState(15000); assert.equal(end.remaining, 0); assert.equal(end.frac, 0); assert.equal(end.level, 'danger')
+  assert.equal(turnTimerState(99999).remaining, 0)         // 시간이 지나도 음수 없음
+  assert.equal(turnTimerState(-50).remaining, 15)
+  assert.equal(turnTimerState(0, 30).remaining, 30)
 })

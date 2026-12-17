@@ -21,7 +21,9 @@ export const OVAL = { a: 8.2, b: 4.8, n: 2.6 }
 const COM = { spacing: 1.65, z: -0.3 }
 const POT = { x: 0, z: -3.0 }
 const DECK = { x: 0, z: -4.45 }
-const DEALER_ROOM = 2.4
+const DEALER_ROOM = 2.2
+// 테이블 나무 받침의 뒤쪽 바깥 가장자리(buildOvalTable: 받침 a*1.14 × b*1.22, 윗면 y≈-0.14)
+export const DEALER_EDGE = { sa: 1.14, sb: 1.22, y: -0.14 }
 const HERO_HOLE_SPACING = 1.62 // 카드 폭(1.4)보다 넓게: 내 두 장이 겹치지 않아 숫자가 모두 보인다
 
 export class HoldemTableScene {
@@ -109,7 +111,7 @@ export class HoldemTableScene {
     const roi = this.layout.roiPoints({ y: 0.4, hudPadPx: portrait ? 40 : 62, hudPadPy: portrait ? 36 : 54 })
     roi.push({ x: -COM.spacing * 2 - 0.7, y: 0.4, z: COM.z }, { x: COM.spacing * 2 + 0.7, y: 0.4, z: COM.z }, { x: 0, y: 0.4, z: POT.z - 1.0 })
     // 딜러(화면 위쪽 그림)가 들어갈 여유: 뒤쪽 레일 너머를 시야에 포함
-    if (!portrait && w / Math.max(1, h) >= 1.2) roi.push({ x: 0, y: 0.4, z: -OVAL.b * 1.14 - DEALER_ROOM })
+    if (!portrait && w / Math.max(1, h) >= 1.2) roi.push({ x: 0, y: 0.4, z: -OVAL.b * DEALER_EDGE.sb - DEALER_ROOM })
     this.rig.insetBottomPx = w / Math.max(1, h) < 1.8 ? (h < 360 ? 46 : 56) : 0
     this.rig.setRoi(roi)
     this.rig.resize(w, h)
@@ -383,10 +385,10 @@ export class HoldemTableScene {
       seats.push({ seat: i, x: p.x, y: p.y, visible: p.x >= -10 && p.x <= w + 10 && p.y >= -10 && p.y <= h + 10 })
     }
     const pot = projectTo(gr, POT.x, 0.5, POT.z + 1.25) // 팟 링과 커뮤니티 카드 줄 사이
-    // 딜러: 뒤쪽 레일 중앙(손이 놓일 곳)과 테이블 폭(px)
-    const rail = projectTo(gr, 0, 0.3, -OVAL.b * 1.1)
-    const l = projectTo(gr, -OVAL.a * 1.08, 0.3, 0), r = projectTo(gr, OVAL.a * 1.08, 0.3, 0)
-    const dealer = { x: rail.x, y: rail.y, tw: Math.abs(r.x - l.x) }
+    // 딜러: 테이블 전체(나무 받침까지) 뒤쪽 바깥 가장자리 위에 서 있다. 그림 하단 = 이 가장자리라서 확대/축소해도 테이블 위로 나오지 않는다.
+    const back = projectTo(gr, 0, DEALER_EDGE.y, -OVAL.b * DEALER_EDGE.sb)
+    const l = projectTo(gr, -OVAL.a * DEALER_EDGE.sa, DEALER_EDGE.y, 0), r = projectTo(gr, OVAL.a * DEALER_EDGE.sa, DEALER_EDGE.y, 0)
+    const dealer = { x: back.x, y: back.y, tw: Math.abs(r.x - l.x) }
     const key = seats.map((s) => s.x + ',' + s.y + (s.visible ? 'v' : 'h')).join(';') + pot.x + ',' + pot.y + ';' + dealer.x + ',' + dealer.y + ',' + dealer.tw + ';' + w + 'x' + h
     if (key === this._anchorKey) return
     this._anchorKey = key
