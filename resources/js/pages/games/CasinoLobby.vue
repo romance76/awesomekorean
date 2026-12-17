@@ -152,6 +152,18 @@ const games = [
     path: '/games/holdem9',
   },
   {
+    key: 'holdem9-2d',
+    guestOk: true,
+    practice: true, // 위 3D 카드와 같은 엔진·같은 테이블을 평면 2D 로 보는 비교용 카드
+    name: '홀덤 9인 2D',
+    icon: '🃏',
+    description: '같은 테이블 · 2D 비교',
+    typeLabel: '2D 비교',
+    bets: [],
+    path: '/games/holdem9',
+    query: { mode: '2d' },
+  },
+  {
     key: 'gostop',
     guestOk: true, // 로그인 없이 체험 입장 가능(서버에 판돈을 걸지 않는 연습)
     name: '고스톱',
@@ -201,7 +213,7 @@ async function loadWallet() {
 }
 
 function enter(g) {
-  if (g.practice) { router.push({ path: g.path }); return } // 연습 게임은 베팅 쿼리 없음
+  if (g.practice) { router.push(g.query ? { path: g.path, query: g.query } : { path: g.path }); return } // 연습 게임은 베팅 쿼리 없음
   // 베팅 선택을 쿼리로 전달 (각 게임이 읽어서 기본값으로 사용)
   router.push({ path: g.path, query: { bet: selectedBet[g.key] } })
 }
