@@ -30,6 +30,19 @@ export const SEAT_PRESETS = {
     hand: { cards: 3, spacing: 0.46 },   // 절대 간격(월드 단위). 3장 폭 = 1.4 + 2*0.46 = 2.32. 4장 이상은 같은 폭 안에서 더 촘촘히
     portrait: { xScale: 0.64, rzScale: 1.0, cardScale: 0.62, heroScale: 0.95 },
   },
+  // 홀덤 9인 타원 테이블(Phase D): 내 자리는 화면 아래 중앙(θ=0), 나머지 8좌석이 시계 방향으로 타원을 따라 배치된다.
+  // 위쪽 중앙(θ=180°)은 딜러/덱 자리로 비운다. 좌석 번호 = 슬롯 번호(내 좌석 0 고정).
+  holdem9: {
+    count: 9, kind: 'oval',
+    cx: 0, cz: 0, rx: 6.9, rz: 3.85,
+    anglesDeg: [0, 40, 80, 120, 160, -160, -120, -80, -40],
+    heroSlot: 0,
+    heroScale: 1.0, otherScale: 0.62,
+    // 베팅 자리: 커뮤니티 카드 줄(x±4.0)을 가리지 않도록 옆 좌석은 안쪽으로 너무 들어오지 않게(2.1), 내 베팅은 카드 앞 2.65
+    cardsDist: 1.0, betDist: 2.1, betDistHero: 2.9, stackDist: -0.9, infoDist: -1.35,
+    hand: { cards: 2, spacing: 0.75 },
+    portrait: { xScale: 0.8, rzScale: 1.12, cardScale: 0.5, heroScale: 0.9, betDist: 0.1, betDistHero: 2.9 },
+  },
   // 홀덤: 8좌석 타원, 위쪽 중앙은 딜러 자리로 비움
   holdem8: {
     count: 8, kind: 'oval',
@@ -76,7 +89,7 @@ export function createSeatLayout(presetOrSpec, { portrait = false } = {}) {
         : (slot === spec.heroSlot ? (spec.heroScale ?? 1) : (spec.otherScale ?? 1)) * (portrait ? (spec.portrait.cardScale ?? 1) : 1),
       anchors: {
         cards: at(spec.cardsDist),
-        bet: at(spec.betDist),
+        bet: at(slot === spec.heroSlot && spec.betDistHero != null ? (portrait && spec.portrait.betDistHero != null ? spec.portrait.betDistHero : spec.betDistHero) : (portrait && spec.portrait.betDist != null ? spec.portrait.betDist : spec.betDist)),
         stack: at(spec.stackDist),
         info: at(spec.infoDist),
       },

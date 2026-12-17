@@ -115,6 +115,69 @@ export function buildTable(gr, feltCanvas) {
   return goldMat
 }
 
+/** 초타원(superellipse) 윤곽: n=2 는 타원, 클수록 스타디움(직사각 둥근 모서리)에 가깝다. 홀덤 타원 테이블용 */
+export function ovalPoints(THREE, a, b, n = 2.6, steps = 96) {
+  const pts = []
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2
+    const c = Math.cos(t), s = Math.sin(t)
+    pts.push(new THREE.Vector2(a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), -b * Math.sign(s) * Math.pow(Math.abs(s), 2 / n)))
+  }
+  return pts
+}
+
+/**
+ * 홀덤 타원 테이블: 펠트(캔버스) + 가죽 레일 + 금색 트림 + 나무 하부 + 바닥. (블랙잭 반원 테이블 buildTable 과 같은 재질)
+ * 펠트 캔버스 좌표계: x∈[-a, a], z∈[-b, b] (캔버스 전체).
+ * @returns {{goldMat:object, a:number, b:number}}
+ */
+export function buildOvalTable(gr, feltCanvas, { a = 8.2, b = 4.8, n = 2.6 } = {}) {
+  const { THREE } = gr
+  const scene = gr.scene
+  const shadows = !!gr.q.shadows
+  const mats = createMaterialSet(gr)
+  const useBump = gr.q.bump !== false
+  const feltTex = gr.track(new THREE.CanvasTexture(feltCanvas))
+  feltTex.colorSpace = THREE.SRGBColorSpace
+  feltTex.anisotropy = 4
+  const feltGeo = gr.track(new THREE.ShapeGeometry(new THREE.Shape(ovalPoints(THREE, a, b, n, 96)), 24))
+  feltGeo.rotateX(-Math.PI / 2)
+  const p = feltGeo.attributes.position, uv = feltGeo.attributes.uv
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + a) / (2 * a), 1 - (p.getZ(i) + b) / (2 * b))
+  const feltMat = mats.felt(feltTex)
+  if (!useBump) feltMat.bumpMap = null
+  const felt = new THREE.Mesh(feltGeo, feltMat); felt.receiveShadow = shadows
+  scene.add(felt)
+
+  const ring = (outerS, innerS, depth, bevel, mat, y) => {
+    const sh = new THREE.Shape(ovalPoints(THREE, a * outerS[0], b * outerS[1], n, 96))
+    sh.holes.push(new THREE.Path(ovalPoints(THREE, a * innerS[0], b * innerS[1], n, 96)))
+    const g = gr.track(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 12 }))
+    g.rotateX(-Math.PI / 2)
+    const m = new THREE.Mesh(g, mat); m.position.y = y; m.castShadow = shadows; m.receiveShadow = shadows
+    scene.add(m)
+  }
+  if (!useBump) mats.leather.bumpMap = null
+  ring([1.075, 1.13], [1.03, 1.05], 0.22, 0.16, mats.leather, -0.02)       // 가죽 레일(펠트 바깥)
+  ring([1.03, 1.06], [1.0, 1.0], 0.06, 0.025, mats.brass, 0.005)           // 금색 트림(펠트 경계)
+
+  const woodTex = gr.track(new THREE.CanvasTexture(art.makeWoodTexture(512, 256)))
+  woodTex.colorSpace = THREE.SRGBColorSpace; woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping
+  const baseGeo = gr.track(new THREE.ExtrudeGeometry(new THREE.Shape(ovalPoints(THREE, a * 1.14, b * 1.22, n, 96)), { depth: 0.9, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, curveSegments: 12 }))
+  baseGeo.rotateX(-Math.PI / 2)
+  const base = new THREE.Mesh(baseGeo, gr.track(new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.05 })))
+  base.position.y = -1.12; base.receiveShadow = shadows
+  scene.add(base)
+
+  const floorTex = gr.track(new THREE.CanvasTexture(art.makeCasinoCarpet(gr.tier === 'low' ? 512 : 1024)))
+  floorTex.colorSpace = THREE.SRGBColorSpace
+  const floorGeo = gr.track(new THREE.CircleGeometry(26, 64)); floorGeo.rotateX(-Math.PI / 2)
+  const floor = new THREE.Mesh(floorGeo, gr.track(new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 })))
+  floor.position.y = -1.35; floor.receiveShadow = shadows
+  scene.add(floor)
+  return { goldMat: mats.brass, a, b }
+}
+
 /**
  * 카메라 사양(세 게임 공통): 긴 초점거리 원근 카메라 + 거의 수직 시점.
  *  - fov 24° (이전 38°): 원근 왜곡/카드 가장자리 찌그러짐을 줄인다. 직교(Orthographic)는 깊이감이 없고 칩/카드 두께가
