@@ -41,6 +41,7 @@ export function createChipKit(gr) {
 
   return {
     geometry,
+    materialsFor,
     makeChip(value) {
       const mesh = new THREE.Mesh(geometry, materialsFor(value))
       mesh.castShadow = shadows

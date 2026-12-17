@@ -11,8 +11,8 @@ import { createChipKit, decompose, CHIP } from '../../primitives/chips.js'
 import * as art from '../../primitives/canvasArt.js'
 import { ease } from '../../core/Animator.js'
 import { disposeTree } from '../../core/resources.js'
+import { FELT, buildEnvironment, buildLights, buildTable, fitCamera } from '../common/tableKit.js'
 
-const FELT = { w: 16, zMin: -4.4, d: 8.8 }
 const L = {
   dealerZ: -2.35,
   playerZ: 0.65,
@@ -42,6 +42,7 @@ export class BlackjackScene {
     this.bankAmount = 0
     this._anchorKey = ''
     this.hw = 7 // 화면에 보이는 테이블 평면의 반폭
+    this.holder = {} // 환경맵 렌더 타깃 보관(tableKit.buildEnvironment)
     this.shoe = { x: 5.0, z: -3.3 }
   }
 
@@ -67,24 +68,8 @@ export class BlackjackScene {
     gr.invalidate()
   }
 
-  /** 환경광(금속 반사용). RoomEnvironment 는 three 예제 모듈이라 동적 import. */
-  async _buildEnvironment() {
-    const { THREE, gr } = this
-    try {
-      const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js')
-      if (this.dead || gr.disposed) return
-      const pmrem = new THREE.PMREMGenerator(gr.renderer)
-      const env = new RoomEnvironment()
-      const rt = pmrem.fromScene(env, 0.04)
-      if (this._envRT) { gr.bag.delete(this._envRT); this._envRT.dispose() }
-      this._envRT = rt
-      gr.bag.add(rt)
-      gr.scene.environment = rt.texture
-      gr.scene.environmentIntensity = 0.32
-      env.dispose && env.dispose()
-      pmrem.dispose()
-    } catch { /* 환경맵 실패해도 직접광으로 렌더 */ }
-  }
+  /** 환경광/조명/테이블 본체는 공용 tableKit 사용 (홀덤·향후 멀티 테이블과 중복 제거) */
+  async _buildEnvironment() { await buildEnvironment(this.gr, this.holder) }
 
   /** WebGL 컨텍스트 복원 후: 렌더 타깃(PMREM 환경맵) 내용은 사라지므로 다시 만든다 */
   async onContextRestored() {
@@ -92,102 +77,11 @@ export class BlackjackScene {
     this.gr.invalidate()
   }
 
-  _buildLights() {
-    const { THREE, gr } = this
-    const scene = gr.scene
-    scene.add(new THREE.HemisphereLight(0xffe9c4, 0x14100d, 0.4))
-    const key = new THREE.SpotLight(0xfff0d2, 175, 40, 0.62, 0.7, 1.4)
-    key.position.set(0, 13, 3.5)
-    key.target.position.set(0, 0, 0.3)
-    scene.add(key, key.target)
-    if (gr.q.shadows) {
-      key.castShadow = true
-      key.shadow.mapSize.set(gr.q.shadowMap, gr.q.shadowMap)
-      key.shadow.camera.near = 6; key.shadow.camera.far = 24
-      key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02
-      key.shadow.radius = 4
-    }
-    const warmL = new THREE.PointLight(0xffb85c, 26, 22, 1.6); warmL.position.set(-8, 4.5, 2)
-    const warmR = new THREE.PointLight(0xffb85c, 26, 22, 1.6); warmR.position.set(8, 4.5, 2)
-    const rim = new THREE.PointLight(0x7fe0c0, 14, 20, 1.8); rim.position.set(0, 3.5, -7)
-    scene.add(warmL, warmR, rim)
-    this.key = key
-  }
-
-  _tableShape(sx = 1, sz = 1) {
-    const { THREE } = this
-    // y = -z (rotateX(-π/2) 후 월드 z)
-    const s = new THREE.Shape()
-    s.moveTo(-8, 4.2); s.lineTo(8, 4.2); s.lineTo(8, -0.8)
-    s.bezierCurveTo(8, -3.6, 5, -4.4, 0, -4.4)
-    s.bezierCurveTo(-5, -4.4, -8, -3.6, -8, -0.8)
-    s.closePath()
-    if (sx === 1 && sz === 1) return s
-    const pts = s.getPoints(28).map((p) => new THREE.Vector2(p.x * sx, (p.y + 0.1) * sz - 0.1))
-    return new THREE.Shape(pts)
-  }
+  _buildLights() { this.key = buildLights(this.gr) }
 
   _buildTable() {
-    const { THREE, gr } = this
-    const scene = gr.scene
-    const shadows = !!gr.q.shadows
-
-    // 펠트 (텍스처에 베팅 서클·문구 포함)
-    const feltTex = gr.track(new THREE.CanvasTexture(art.makeFeltTexture(2048, 1100, FELT.w, FELT.d, { x: L.bet.x, z: L.bet.z, r: 0.95 }, FELT.zMin)))
-    feltTex.colorSpace = THREE.SRGBColorSpace
-    const feltGeo = gr.track(new THREE.ShapeGeometry(this._tableShape(), 24))
-    feltGeo.rotateX(-Math.PI / 2)
-    const p = feltGeo.attributes.position, uv = feltGeo.attributes.uv
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + FELT.w / 2) / FELT.w, 1 - (p.getZ(i) - FELT.zMin) / FELT.d)
-    const feltMat = gr.track(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 }))
-    const felt = new THREE.Mesh(feltGeo, feltMat)
-    felt.receiveShadow = shadows
-    scene.add(felt)
-
-    // 가죽 쿠션 레일
-    const rail = new THREE.Shape(this._tableShape(1.14, 1.2).getPoints(28))
-    rail.holes.push(new THREE.Path(this._tableShape(1.05, 1.07).getPoints(28)))
-    const railGeo = gr.track(new THREE.ExtrudeGeometry(rail, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.16, bevelSegments: 5, curveSegments: 14 }))
-    railGeo.rotateX(-Math.PI / 2)
-    const leather = gr.track(new THREE.MeshStandardMaterial({ color: 0x1a0f0c, roughness: 0.55, metalness: 0.05 }))
-    const railMesh = new THREE.Mesh(railGeo, leather)
-    railMesh.position.y = -0.02
-    railMesh.castShadow = shadows; railMesh.receiveShadow = shadows
-    scene.add(railMesh)
-
-    // 금색 트림 (펠트와 레일 사이)
-    const trim = new THREE.Shape(this._tableShape(1.045, 1.07).getPoints(28))
-    trim.holes.push(new THREE.Path(this._tableShape(1.0, 1.0).getPoints(28)))
-    const trimGeo = gr.track(new THREE.ExtrudeGeometry(trim, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }))
-    trimGeo.rotateX(-Math.PI / 2)
-    const goldMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xe0b44a, roughness: 0.28, metalness: 1.0 }))
-    this.goldMat = goldMat
-    const trimMesh = new THREE.Mesh(trimGeo, goldMat)
-    trimMesh.position.y = 0.005
-    scene.add(trimMesh)
-
-    // 나무 하부 + 금색 발광 라인
-    const woodTex = gr.track(new THREE.CanvasTexture(art.makeWoodTexture(512, 256)))
-    woodTex.colorSpace = THREE.SRGBColorSpace
-    woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping
-    const wood = gr.track(new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.05 }))
-    const baseShape = new THREE.Shape(this._tableShape(1.2, 1.28).getPoints(28))
-    const baseGeo = gr.track(new THREE.ExtrudeGeometry(baseShape, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, curveSegments: 14 }))
-    baseGeo.rotateX(-Math.PI / 2)
-    const base = new THREE.Mesh(baseGeo, wood)
-    base.position.y = -1.12
-    base.receiveShadow = shadows
-    scene.add(base)
-
-    // 바닥 (어두운 비네팅)
-    const floorTex = gr.track(new THREE.CanvasTexture(art.makeFloorTexture(512)))
-    floorTex.colorSpace = THREE.SRGBColorSpace
-    const floorGeo = gr.track(new THREE.CircleGeometry(30, 48))
-    floorGeo.rotateX(-Math.PI / 2)
-    const floor = new THREE.Mesh(floorGeo, gr.track(new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 })))
-    floor.position.y = -1.35
-    floor.receiveShadow = shadows
-    scene.add(floor)
+    const feltCanvas = art.makeFeltTexture(2048, 1100, FELT.w, FELT.d, { x: L.bet.x, z: L.bet.z, r: 0.95 }, FELT.zMin)
+    this.goldMat = buildTable(this.gr, feltCanvas)
   }
 
   _buildProps() {
@@ -239,53 +133,13 @@ export class BlackjackScene {
   }
 
   /* ───────────────────────── 카메라/레이아웃 ───────────────────────── */
-  /**
-   * 화면 비율에 맞춰 카메라를 맞춘다. 관심영역(ROI: 딜러 트레이~내 칩 보관 영역)의 모서리 점들이
-   * 모두 화면 안(여백 포함)에 들어오는 가장 가까운 거리를 이분탐색으로 구하고, 위아래로 중앙 정렬한다.
-   */
+  /** 카메라 맞춤은 공용 tableKit.fitCamera (ROI 모서리 투영 이분탐색) */
   frame(w, h) {
-    const { THREE, gr } = this
-    const cam = gr.camera
-    const aspect = w / Math.max(1, h)
-    const portrait = aspect < 0.9
-    const roiHW = portrait ? 4.75 : Math.min(7.6, 3.6 * aspect + 1.5)
-    const pitch = ((portrait ? 68 : 52) * Math.PI) / 180
-    const pts = []
-    for (const x of [-roiHW, roiHW]) for (const z of [-4.15, 4.05]) for (const y of [0, 0.9]) pts.push(new THREE.Vector3(x, y, z))
-    pts.push(new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(0, 0.9, -4.3))
-    const place = (d, tz) => {
-      cam.position.set(0, d * Math.sin(pitch), tz + d * Math.cos(pitch))
-      cam.lookAt(0, 0, tz)
-      cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
-    }
-    const bounds = (d, tz) => {
-      place(d, tz)
-      let minY = 9, maxY = -9, maxX = 0
-      for (const p of pts) { const v = p.clone().project(cam); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); maxX = Math.max(maxX, Math.abs(v.x)) }
-      return { minY, maxY, maxX }
-    }
-    const M = 0.93
-    let tz = 0.1
-    let d = 20
-    for (let iter = 0; iter < 3; iter++) {
-      let lo = 6, hi = 60
-      for (let i = 0; i < 22; i++) {
-        const mid = (lo + hi) / 2
-        const bd = bounds(mid, tz)
-        if (bd.maxX <= M && bd.minY >= -M && bd.maxY <= M) hi = mid; else lo = mid
-      }
-      d = hi
-      const bd = bounds(d, tz)
-      // 위아래 여백이 같아지도록 타깃 z 를 보정 (화면 위쪽이 남으면 타깃을 위로)
-      tz += (bd.minY + bd.maxY) * 0.5 * -1.3
-      tz = Math.max(-1.5, Math.min(2.0, tz))
-    }
-    place(d, tz)
-    const tanV = Math.tan((cam.fov * Math.PI) / 360)
-    this.hw = Math.min(8, d * tanV * aspect * 0.98)
-    this.handW = Math.min(7.2, Math.max(4.2, roiHW * 2 - 2.4))
+    const { hw, handW } = fitCamera(this.gr, w, h)
+    this.hw = hw
+    this.handW = handW
     this._anchorKey = ''
-    gr.invalidate()
+    this.gr.invalidate()
   }
 
   /** GameRenderer.opts.onResize 에서 호출 */

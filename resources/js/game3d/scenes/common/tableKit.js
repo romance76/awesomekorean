@@ -4,6 +4,7 @@
  * 게임 규칙을 전혀 모른다.
  */
 import * as art from '../../primitives/canvasArt.js'
+import { createMaterialSet } from '../../materials/presets.js'
 
 export const FELT = { w: 16, zMin: -4.4, d: 8.8 }
 /** 면값별 보관 슬롯 x 좌표 (좌 3 / 우 3) */
@@ -65,13 +66,17 @@ export function buildTable(gr, feltCanvas) {
   const { THREE } = gr
   const scene = gr.scene
   const shadows = !!gr.q.shadows
+  const mats = createMaterialSet(gr)
+  const useBump = gr.q.bump !== false
   const feltTex = gr.track(new THREE.CanvasTexture(feltCanvas))
   feltTex.colorSpace = THREE.SRGBColorSpace
   const feltGeo = gr.track(new THREE.ShapeGeometry(tableShape(THREE), 24))
   feltGeo.rotateX(-Math.PI / 2)
   const p = feltGeo.attributes.position, uv = feltGeo.attributes.uv
   for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + FELT.w / 2) / FELT.w, 1 - (p.getZ(i) - FELT.zMin) / FELT.d)
-  const felt = new THREE.Mesh(feltGeo, gr.track(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 })))
+  const feltMat = mats.felt(feltTex)
+  if (!useBump) feltMat.bumpMap = null
+  const felt = new THREE.Mesh(feltGeo, feltMat)
   felt.receiveShadow = shadows
   scene.add(felt)
 
@@ -79,7 +84,8 @@ export function buildTable(gr, feltCanvas) {
   rail.holes.push(new THREE.Path(tableShape(THREE, 1.05, 1.07).getPoints(28)))
   const railGeo = gr.track(new THREE.ExtrudeGeometry(rail, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.16, bevelSegments: 5, curveSegments: 14 }))
   railGeo.rotateX(-Math.PI / 2)
-  const railMesh = new THREE.Mesh(railGeo, gr.track(new THREE.MeshStandardMaterial({ color: 0x1a0f0c, roughness: 0.55, metalness: 0.05 })))
+  if (!useBump) mats.leather.bumpMap = null
+  const railMesh = new THREE.Mesh(railGeo, mats.leather)
   railMesh.position.y = -0.02; railMesh.castShadow = shadows; railMesh.receiveShadow = shadows
   scene.add(railMesh)
 
@@ -87,7 +93,7 @@ export function buildTable(gr, feltCanvas) {
   trim.holes.push(new THREE.Path(tableShape(THREE, 1.0, 1.0).getPoints(28)))
   const trimGeo = gr.track(new THREE.ExtrudeGeometry(trim, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }))
   trimGeo.rotateX(-Math.PI / 2)
-  const goldMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xe0b44a, roughness: 0.28, metalness: 1.0 }))
+  const goldMat = mats.brass
   const trimMesh = new THREE.Mesh(trimGeo, goldMat); trimMesh.position.y = 0.005
   scene.add(trimMesh)
 
