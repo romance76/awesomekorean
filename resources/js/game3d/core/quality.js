@@ -16,9 +16,10 @@ export function detectTier() {
 }
 
 export const TIER_SETTINGS = {
-  high:   { dprCap: 2,   antialias: true,  shadows: true,  shadowMap: 2048, cardTex: 512, anisotropy: 8 },
-  medium: { dprCap: 1.5, antialias: true,  shadows: true,  shadowMap: 1024, cardTex: 384, anisotropy: 4 },
-  low:    { dprCap: 1,   antialias: false, shadows: false, shadowMap: 512,  cardTex: 256, anisotropy: 1 },
+  // seatHud: 좌석 정보 패널 상세도, bump: 범프맵 사용, envIntensity: 환경광 세기
+  high:   { dprCap: 2,   antialias: true,  shadows: true,  shadowMap: 2048, cardTex: 512, anisotropy: 8, seatHud: 'full',    bump: true,  chipsCap: 12 },
+  medium: { dprCap: 1.5, antialias: true,  shadows: true,  shadowMap: 1024, cardTex: 384, anisotropy: 4, seatHud: 'full',    bump: true,  chipsCap: 10 },
+  low:    { dprCap: 1,   antialias: false, shadows: false, shadowMap: 512,  cardTex: 256, anisotropy: 1, seatHud: 'compact', bump: false, chipsCap: 6 },
 }
 
 export function prefersReducedMotion() {

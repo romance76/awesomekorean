@@ -78,7 +78,10 @@ export function createCardKit(gr) {
       const front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.46, metalness: 0.0 })
       const mesh = new THREE.Mesh(geometry, [front, backMat, edgeMat])
       mesh.rotation.z = Math.PI
-      mesh.castShadow = shadows
+      // 카드는 그림자를 "드리우지" 않는다(받기만 함). three 의 그림자 깊이 패스는 공유 깊이 머티리얼에 객체의
+      // map 을 대입하는데, 해제된 카드 텍스처가 다음 프레임에 다시 업로드되는 누수가 실측으로 확인됨(리사이즈마다 +1~2).
+      // 접촉 그림자는 별도 기법(Phase F)으로 처리한다.
+      mesh.castShadow = false
       mesh.receiveShadow = shadows
       mesh.userData = { card, tex, front }
       return mesh
