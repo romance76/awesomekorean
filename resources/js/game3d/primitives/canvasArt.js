@@ -354,3 +354,29 @@ export function makeHoldemFelt(w = 2048, h = 1100, worldW = 16, worldD = 8.8, zM
   ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(3.98))
   return c
 }
+
+/** 블랙잭 N좌석 테이블 펠트: 문구만 (좌석별 베팅 링은 3D 링으로 레이아웃에 따라 그린다) */
+export function makeBlackjackTableFelt(w = 2048, h = 1100, worldW = 16, worldD = 8.8, zMin = -4.4) {
+  const c = canvas(w, h)
+  const ctx = c.getContext('2d')
+  const X = (x) => ((x + worldW / 2) / worldW) * w
+  const Z = (z) => ((z - zMin) / worldD) * h
+  const S = w / worldW
+  const base = ctx.createRadialGradient(w / 2, h * 0.5, h * 0.1, w / 2, h * 0.5, w * 0.62)
+  base.addColorStop(0, '#0b6249'); base.addColorStop(0.6, '#08503a'); base.addColorStop(1, '#042e21')
+  ctx.fillStyle = base; ctx.fillRect(0, 0, w, h)
+  const img = ctx.getImageData(0, 0, w, h)
+  const d = img.data
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i] += n * 0.5; d[i + 1] += n; d[i + 2] += n * 0.7 }
+  ctx.putImageData(img, 0, 0)
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillStyle = 'rgba(244,236,208,0.85)'; ctx.font = `700 ${S * 0.27}px ${SERIF}`
+  ctx.fillText('BLACKJACK PAYS 3 TO 2', X(0), Z(-0.55))
+  ctx.fillStyle = 'rgba(233,196,106,0.85)'; ctx.font = `600 ${S * 0.17}px ${SERIF}`
+  ctx.fillText('DEALER MUST HIT ON 16 AND STAND ON ALL 17', X(0), Z(-0.1))
+  ctx.font = `600 ${S * 0.14}px ${SANS}`; ctx.fillStyle = 'rgba(244,236,208,0.5)'
+  ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(4.05))
+  return c
+}

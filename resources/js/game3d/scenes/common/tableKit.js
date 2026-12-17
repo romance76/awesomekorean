@@ -162,3 +162,35 @@ export function projectTo(gr, x, y, z) {
   const v = new gr.THREE.Vector3(x, y, z).project(gr.camera)
   return { x: Math.round(((v.x + 1) / 2) * gr.size.w), y: Math.round(((1 - v.y) / 2) * gr.size.h) }
 }
+
+/**
+ * 딜러 쪽 소품: 칩 트레이(딜러 칩 6종 스택), 카드 슈, 폐기 트레이.
+ * 블랙잭 계열 테이블(딜러 있는 테이블)에서 공통으로 쓴다.
+ * @returns {{shoe:{x:number,z:number}, rackZ:number, discard:{x:number,z:number}}}
+ */
+export function buildDealerProps(gr, chipKit, goldMat, { rackZ = -3.62, shoe = { x: 5.0, z: -3.3 } } = {}) {
+  const { THREE } = gr
+  const scene = gr.scene
+  const shadows = !!gr.q.shadows
+  const dark = gr.track(new THREE.MeshStandardMaterial({ color: 0x120c0a, roughness: 0.5, metalness: 0.2 }))
+  const tray = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.6, 0.16, 1.2)), dark)
+  tray.position.set(0, 0.08, rackZ); tray.receiveShadow = shadows; scene.add(tray)
+  const lip = new THREE.Mesh(gr.track(new THREE.BoxGeometry(6.7, 0.05, 0.06)), goldMat)
+  lip.position.set(0, 0.17, rackZ + 0.62); scene.add(lip)
+  const values = [100, 500, 1000, 5000, 25000, 100000]
+  values.forEach((v, i) => {
+    const st = chipKit.makeStack(v, 6 + ((i * 3) % 5))
+    st.position.set(-2.5 + i, 0.16, rackZ); scene.add(st)
+  })
+  const shoeG = new THREE.Group()
+  const body = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.5, 0.7, 2.0)), dark); body.castShadow = shadows; shoeG.add(body)
+  const top = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.2, 0.05, 1.6)), goldMat); top.position.y = 0.38; shoeG.add(top)
+  const deckMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xf4eedc, roughness: 0.7 }))
+  const deck = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.0, 0.34, 1.4)), deckMat); deck.position.set(0, 0.22, 0); shoeG.add(deck)
+  shoeG.position.set(shoe.x, 0.35, shoe.z); shoeG.rotation.y = -0.15
+  scene.add(shoeG)
+  const discard = new THREE.Mesh(gr.track(new THREE.BoxGeometry(1.5, 0.2, 2.0)), dark)
+  discard.position.set(-shoe.x, 0.1, shoe.z); discard.receiveShadow = shadows
+  scene.add(discard)
+  return { shoe, rackZ, discard: { x: -shoe.x, z: shoe.z } }
+}
