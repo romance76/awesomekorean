@@ -1,8 +1,8 @@
 <template>
-  <div class="h9-root" data-testid="hd9-root">
+  <div class="h9-root" data-testid="hd9-root" :style="kbStyle">
     <header class="h9-head">
       <div class="hl">
-        <button class="hbtn" @click="$router.push('/games/casino')" aria-label="나가기">← 나가기</button>
+        <button class="hbtn back" @click="$router.push('/games/casino')" aria-label="나가기"><span aria-hidden="true">←</span><span class="bt"> 나가기</span></button>
         <span class="lvl" title="연습 테이블">PRACTICE</span>
         <span class="blinds">{{ fmt(blinds.small) }}/{{ fmt(blinds.big) }}</span>
         <span class="hno" v-if="handNum">핸드 #{{ handNum }}</span>
@@ -32,9 +32,9 @@
           <div ref="glHost" class="gl" v-show="mode === '3d'" data-testid="hd9-gl"></div>
           <HoldemTable2D v-if="mode === '2d'" :view="view" />
           <img v-if="mode === '3d' && dealerStyle" class="dealer" :src="dealerSrc" alt="" aria-hidden="true" decoding="async" :style="dealerStyle" @error="onDealerError" data-testid="hd9-dealer" />
-          <HoldemTurnTimer v-if="timer.running.value" class="turn-timer" :class="{ 'tt-fallback': !timerStyle }" :style="timerStyle || undefined" :remaining="timer.remaining.value" :frac="timer.frac.value" :level="timer.level.value" label="나" />
+          <HoldemTurnTimer v-if="timer.running.value && timerStyle" class="turn-timer" :style="timerStyle" :remaining="timer.remaining.value" :frac="timer.frac.value" :level="timer.level.value" label="나" />
           <HoldemSeatHud v-if="mode === '3d'" :seats="view.seats" :anchors="anchors" :current="view.current" :thinking="view.thinking" :button="view.button"
-            :pot="view.pot" :phase="view.phase" :compact="compact" :personas="personas" :labels="labels" :bubbles="chat.state.bubbles" />
+            :pot="view.pot" :phase="view.phase" :compact="compact" :tiny="tiny" :timer="heroTimer" :personas="personas" :labels="labels" :bubbles="chat.state.bubbles" />
 
           <transition name="pop">
             <div v-if="view.result && view.phase === 'showdown'" class="result" :class="resultClass" role="status" data-testid="hd9-result">
@@ -81,6 +81,7 @@ import HoldemCoachPanel from '../../components/holdem/HoldemCoachPanel.vue'
 import HoldemChatPanel from '../../components/holdem/HoldemChatPanel.vue'
 import HoldemTurnTimer from '../../components/holdem/HoldemTurnTimer.vue'
 import { useTurnTimer } from '../../composables/useTurnTimer.js'
+import { useKeyboardViewport } from '../../composables/useKeyboardViewport.js'
 import CameraControls from '../../components/game3d/CameraControls.vue'
 import { useHoldemTable9 } from '../../composables/useHoldemTable9.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
@@ -108,6 +109,7 @@ const ctxLost = ref(false)
 const lostTooLong = ref(false)
 const liveText = ref('')
 const compact = ref(false)
+const tiny = ref(false) // 가로 폰처럼 스테이지 높이가 매우 낮을 때: 좌석 HUD 를 더 작게
 const sheet = ref('') // 좁은 화면: 코칭/채팅 시트 ('coach'|'chat'|'')
 const toggleSheet = (k) => { sheet.value = sheet.value === k ? '' : k }
 const dealerSrc = ref('/images/dealer-sm.webp')
@@ -122,6 +124,11 @@ const dealerGeo = computed(() => {
 const dealerStyle = computed(() => { const g = dealerGeo.value; return g ? { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', transform: 'translate(-50%, -98%)' } : null })
 // 15초 턴 타이머(표시 전용 — 시간이 끝나도 자동 행동 없음). 딜러 오른쪽 옆에 놓고, 딜러가 없으면 화면 위 가운데
 const timer = useTurnTimer(canAct, 15)
+// 딜러가 안 보이는 화면(폰 등)에서는 내 아바타 둘레의 링으로 표시(다른 UI 와 겹치지 않음)
+const heroTimer = computed(() => (timer.running.value && !timerStyle.value ? { remaining: timer.remaining.value, frac: timer.frac.value, level: timer.level.value } : null))
+// 채팅 입력 시 모바일 키보드가 올라오면 보이는 영역에 맞춘다 (어두운 화면이라 컴포저블의 흰색 채움을 어둡게 바꿈)
+const kb = useKeyboardViewport(() => sheet.value === 'chat')
+const kbStyle = computed(() => (kb.style.value ? kb.style.value.replace('#fff', '#080c14') : ''))
 const timerStyle = computed(() => {
   const g = dealerGeo.value
   if (!g) return null
@@ -160,7 +167,7 @@ async function init3D() {
     ])
     if (!alive) return
     gr = await GameRenderer.create(glHost.value, {
-      onResize: (w, h) => { compact.value = w / Math.max(1, h) < 1.05 || w < 520; scene && scene.onResize(w, h) },
+      onResize: (w, h) => { compact.value = w / Math.max(1, h) < 1.05 || w < 520; tiny.value = h < 380 && w > h; scene && scene.onResize(w, h) },
       onAfterRender: () => { if (scene) { scene.updateAnchors(); syncCam() } },
       onContextChange: ({ lost }) => {
         ctxLost.value = lost; clearTimeout(lostTimer)
@@ -240,6 +247,7 @@ onBeforeUnmount(() => {
 .hbtn:disabled, .sel select:disabled { opacity: .4; }
 .hbtn.icon { padding: 0; font-size: 16px; }
 .narrow-only { display: none; }
+.hbtn.back .bt { margin-left: 3px; }
 .h9-body { flex: 1 1 0; min-height: 0; display: flex; }
 .h9-center { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .side { display: none; position: relative; background: #080c14; border: 0 solid rgba(255,255,255,.06); }
@@ -250,14 +258,13 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 1099px), (max-height: 559px) {
   .narrow-only { display: inline-flex; align-items: center; justify-content: center; }
-  .side.show { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: min(62dvh, 460px); z-index: 60; border-top: 1px solid rgba(96,165,250,.45); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6); padding-top: 30px; box-sizing: border-box; }
+  .side.show { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: min(62dvh, 460px); z-index: 60; border-top: 1px solid rgba(96,165,250,.45); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6); padding-top: 30px; box-sizing: border-box; }
   .sheet-x { display: grid; place-items: center; position: absolute; right: 6px; top: 2px; width: 34px; height: 30px; border: 0; background: none; color: #cbd5e6; font-size: 16px; z-index: 2; }
-  .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+  .scrim { display: block; position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
 }
 .h9-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .gl { position: absolute; inset: 0; }
 .turn-timer { position: absolute; z-index: 4; }
-.turn-timer.tt-fallback { left: 50%; top: 8px; transform: translateX(-50%); }
 .dealer { position: absolute; z-index: 1; height: auto; pointer-events: none; filter: drop-shadow(0 8px 20px rgba(0,0,0,.75)); -webkit-user-drag: none; }
 .result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; padding: 6px 18px; border-radius: 14px; width: max-content; max-width: calc(100% - 16px); background: rgba(6,10,18,.88); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
 .r-title { font-size: 22px; font-weight: 900; color: #f0c862; white-space: nowrap; } .r-sub { font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -269,11 +276,15 @@ onBeforeUnmount(() => {
 .nbtn { margin-left: 8px; min-height: 32px; padding: 0 10px; border-radius: 10px; background: #f0c862; color: #2b1c02; font-weight: 800; border: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) { .title { display: none; } .hno { display: none; } .hl { gap: 6px; } }
-@media (max-width: 430px) { .tag { display: none; } .hbtn, .sel select { padding: 0 9px; } .hright { gap: 4px; } .lvl { display: none; } }
+@media (max-width: 430px) { .tag { display: none; } .hbtn, .sel select { padding: 0 9px; } .hright { gap: 4px; } .lvl, .blinds { display: none; } .hbtn.back .bt { display: none; } .hbtn.back { padding: 0; min-width: 44px; font-size: 18px; } }
+@media (pointer: coarse) { .hbtn, .sel select { min-height: 44px; min-width: 44px; } }
 @media (orientation: landscape) and (max-height: 520px) {
   .lvl, .hno { display: none; }
+  /* 가로 폰: 코칭/채팅은 아래 시트 대신 오른쪽 패널(헤더 아래)로 연다 */
+  .side.show { left: auto; right: 0; top: calc(52px + env(safe-area-inset-top)); bottom: 0; width: min(380px, 56vw); height: auto; border-top: 0; border-left: 1px solid rgba(96,165,250,.45); border-radius: 14px 0 0 14px; box-shadow: -12px 0 40px rgba(0,0,0,.6); padding-top: 30px; }
+  .scrim { top: calc(52px + env(safe-area-inset-top)); }
   .h9-center { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
-  .h9-head { padding: 4px 10px; } .hbtn, .sel select { min-height: 34px; }
+  .h9-head { padding: 4px 10px; } .hbtn, .sel select { min-height: 40px; }
   .h9-stage { grid-column: 1; grid-row: 1; } .h9-controls { grid-column: 2; grid-row: 1; min-height: 0; } .tag, .title { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pop-enter-active, .pop-leave-active { transition: none; } }

@@ -32,7 +32,7 @@
     <div v-else class="row"><div class="wait" data-testid="hd9-wait">{{ view.thinking != null ? `${view.seats[view.thinking].name} 생각 중…` : '진행 중…' }}</div></div>
 
     <div class="foot">
-      <span class="badge">연습 모드 · 가상 칩 (실제 포인트와 무관) · 블라인드 {{ fmt(blinds.small) }}/{{ fmt(blinds.big) }}</span>
+      <span class="badge"><span class="bl">연습 모드 · </span>가상 칩 (실제 포인트와 무관)<span class="bl"> · 블라인드 {{ fmt(blinds.small) }}/{{ fmt(blinds.big) }}</span></span>
       <button class="link" :disabled="busy" @click="$emit('reset')" data-testid="hd9-reset">칩 리셋</button>
     </div>
   </div>
@@ -84,18 +84,21 @@ const color = computed(() => (props.view.strength > 0.7 ? '#4ade80' : props.view
 .wait { flex: 1; text-align: center; padding: 12px; color: #9aa6bd; font-size: 14px; }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .badge { font-size: 10.5px; color: #9aa6bd; background: rgba(255,255,255,.06); padding: 3px 9px; border-radius: 999px; }
-.link { font-size: 12px; color: #9aa6bd; text-decoration: underline; background: none; border: 0; min-height: 32px; padding: 0 6px; } .link:disabled { opacity: .4; }
+.badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { white-space: nowrap; flex: none; font-size: 12px; color: #9aa6bd; text-decoration: underline; background: none; border: 0; min-height: 32px; padding: 0 6px; } .link:disabled { opacity: .4; }
 /* 넓은 화면: 액션 한 줄 + 핸드 강도 막대는 좌측 코칭 패널의 승률과 중복이라 숨김 → 테이블이 더 크게 */
 @media (min-width: 1100px) and (min-height: 560px) {
   .hdc { max-width: 1060px; gap: 4px; padding: 8px 14px calc(6px + env(safe-area-inset-bottom)); } .meter { display: none; }
   .acts { flex-direction: row; align-items: center; } .acts .main { flex: 1 1 46%; } .acts .raise-row { flex: 1 1 54%; } .btn { min-height: 42px; }
 }
+@media (max-width: 400px) { .badge .bl { display: none; } }
 @media (orientation: portrait) and (max-width: 600px) {
   .hdc { gap: 6px; padding: 4px 10px calc(8px + env(safe-area-inset-bottom)); } .btn { min-height: 44px; font-size: 14px; padding: 0 8px; } .badge { font-size: 10px; padding: 2px 8px; }
   .raise-row { flex-wrap: wrap; } .raise-row input[type=range] { flex: 1 1 100%; order: 0; } .raise-row .presets { order: 1; } .raise-row .raise { order: 2; flex: 1; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .hdc { height: 100%; overflow-y: auto; justify-content: center; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(90deg, rgba(8,12,20,0), #080c14 14%); } .btn { min-height: 42px; font-size: 14px; } .badge { display: none; }
-  .raise-row { flex-wrap: wrap; } .raise-row input[type=range] { flex: 1 1 100%; } .raise-row .raise { flex: 1; }
+  .acts .main { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .acts .main .btn { min-width: 0; } .btn.tgl { min-width: 0; }
+  .raise-row { flex-wrap: wrap; } .raise-row input[type=range] { flex: 1 1 100%; } .raise-row .raise { flex: 1; min-width: 0; }
 }
 </style>
