@@ -21,7 +21,8 @@ export const OVAL = { a: 8.2, b: 4.8, n: 2.6 }
 const COM = { spacing: 1.65, z: -0.3 }
 const POT = { x: 0, z: -3.0 }
 const DECK = { x: 0, z: -4.45 }
-const HERO_HOLE_SPACING = 1.0
+const DEALER_ROOM = 2.4
+const HERO_HOLE_SPACING = 1.62 // 카드 폭(1.4)보다 넓게: 내 두 장이 겹치지 않아 숫자가 모두 보인다
 
 export class HoldemTableScene {
   /** @param {object} gr GameRenderer @param {{sound?:object, onAnchors?:(a:object)=>void}} [o] */
@@ -54,13 +55,13 @@ export class HoldemTableScene {
       ...OVAL, card: { w: CARD.w, h: CARD.h }, com: COM, pot: POT,
       bets: this.layout.slots.map((s) => s.anchors.bet),
     })
-    this.goldMat = buildOvalTable(gr, feltCanvas, OVAL).goldMat
+    this.goldMat = buildOvalTable(gr, feltCanvas, { ...OVAL, floor: 'navy' }).goldMat
     this._buildProps()
     this.group = new THREE.Group(); gr.scene.add(this.group)
     this.stacks = new ChipStackSet(gr, this.chips, { capacity: 800 })
     this._buildMarkers()
-    // 홀덤 테이블은 완전한 탑다운이 아니라 약간 더 기울여(수직에서 ~28°) 테이블 두께·레일의 깊이감이 보이게 한다. 사용자가 확대/리셋 가능.
-    this.rig = new CameraRig(THREE, gr.camera, { landscapePitchDeg: 62, portraitPitchDeg: 72 })
+    // 거의 탑다운(수직에서 ~18°): 타원이 찌그러지지 않고 안정적으로 보이되 레일 두께로 최소한의 깊이감만 남긴다. 사용자가 확대/리셋 가능.
+    this.rig = new CameraRig(THREE, gr.camera, { landscapePitchDeg: 72, portraitPitchDeg: 78 })
     this._applyLayout(gr.size ? gr.size.w : 800, gr.size ? gr.size.h : 600)
     this.rig.attach(gr.canvas, { onChange: () => { this.viewChosen = true; this._anchorKey = ''; gr.invalidate() } })
     this.ready = true
@@ -69,13 +70,7 @@ export class HoldemTableScene {
 
   _buildProps() {
     const { THREE, gr } = this
-    const dark = gr.track(new THREE.MeshStandardMaterial({ color: 0x120c0a, roughness: 0.55, metalness: 0.2 }))
-    // 딜러 카드 슈(작게): 테이블 위쪽 가장자리. 카드는 여기서 날아온다.
-    const shoe = new THREE.Group()
-    const body = new THREE.Mesh(gr.track(new THREE.BoxGeometry(0.7, 0.3, 0.55)), dark); body.position.y = 0.15
-    const lip = new THREE.Mesh(gr.track(new THREE.BoxGeometry(0.74, 0.03, 0.59)), gr.track(new THREE.MeshStandardMaterial({ color: 0x4a3a18, roughness: 0.7, metalness: 0.3 }))); lip.position.y = 0.31
-    shoe.add(body, lip); shoe.position.set(DECK.x, 0, DECK.z)
-    gr.scene.add(shoe)
+    // 카드는 DECK 지점(딜러 손 앞)에서 날아온다. 딜러 그림은 DOM(페이지)에서 앵커로 올린다.
     // 딜러 버튼
     const bt = new THREE.CanvasTexture(this._buttonCanvas()); bt.colorSpace = THREE.SRGBColorSpace; gr.track(bt)
     const side = gr.track(new THREE.MeshStandardMaterial({ color: 0xe9e2cf, roughness: 0.55 }))
@@ -113,6 +108,8 @@ export class HoldemTableScene {
     }
     const roi = this.layout.roiPoints({ y: 0.4, hudPadPx: portrait ? 40 : 62, hudPadPy: portrait ? 36 : 54 })
     roi.push({ x: -COM.spacing * 2 - 0.7, y: 0.4, z: COM.z }, { x: COM.spacing * 2 + 0.7, y: 0.4, z: COM.z }, { x: 0, y: 0.4, z: POT.z - 1.0 })
+    // 딜러(화면 위쪽 그림)가 들어갈 여유: 뒤쪽 레일 너머를 시야에 포함
+    if (!portrait && w / Math.max(1, h) >= 1.2) roi.push({ x: 0, y: 0.4, z: -OVAL.b * 1.14 - DEALER_ROOM })
     this.rig.insetBottomPx = w / Math.max(1, h) < 1.8 ? (h < 360 ? 46 : 56) : 0
     this.rig.setRoi(roi)
     this.rig.resize(w, h)
@@ -386,10 +383,14 @@ export class HoldemTableScene {
       seats.push({ seat: i, x: p.x, y: p.y, visible: p.x >= -10 && p.x <= w + 10 && p.y >= -10 && p.y <= h + 10 })
     }
     const pot = projectTo(gr, POT.x, 0.5, POT.z + 1.25) // 팟 링과 커뮤니티 카드 줄 사이
-    const key = seats.map((s) => s.x + ',' + s.y + (s.visible ? 'v' : 'h')).join(';') + pot.x + ',' + pot.y + w + 'x' + h
+    // 딜러: 뒤쪽 레일 중앙(손이 놓일 곳)과 테이블 폭(px)
+    const rail = projectTo(gr, 0, 0.3, -OVAL.b * 1.1)
+    const l = projectTo(gr, -OVAL.a * 1.08, 0.3, 0), r = projectTo(gr, OVAL.a * 1.08, 0.3, 0)
+    const dealer = { x: rail.x, y: rail.y, tw: Math.abs(r.x - l.x) }
+    const key = seats.map((s) => s.x + ',' + s.y + (s.visible ? 'v' : 'h')).join(';') + pot.x + ',' + pot.y + ';' + dealer.x + ',' + dealer.y + ',' + dealer.tw + ';' + w + 'x' + h
     if (key === this._anchorKey) return
     this._anchorKey = key
-    this.onAnchors({ seats, pot, w, h })
+    this.onAnchors({ seats, pot, dealer, w, h })
   }
 
   dispose() {
