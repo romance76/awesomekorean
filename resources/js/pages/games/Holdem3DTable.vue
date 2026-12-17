@@ -1,9 +1,16 @@
 <template>
   <div class="h9-root" data-testid="hd9-root">
     <header class="h9-head">
-      <button class="hbtn" @click="$router.push('/games/casino')" aria-label="뒤로">← 뒤로</button>
+      <div class="hl">
+        <button class="hbtn" @click="$router.push('/games/casino')" aria-label="나가기">← 나가기</button>
+        <span class="lvl" title="연습 테이블">PRACTICE</span>
+        <span class="blinds">{{ fmt(blinds.small) }}/{{ fmt(blinds.big) }}</span>
+        <span class="hno" v-if="handNum">핸드 #{{ handNum }}</span>
+      </div>
       <div class="title">텍사스 홀덤 <span class="tag">9인 테이블</span></div>
       <div class="hright">
+        <button class="hbtn narrow-only" :class="{ on: sheet === 'coach' }" @click="toggleSheet('coach')" data-testid="hd9-sheet-coach">코칭</button>
+        <button class="hbtn narrow-only" :class="{ on: sheet === 'chat' }" @click="toggleSheet('chat')" data-testid="hd9-sheet-chat">💬</button>
         <label class="sel" aria-label="AI 인원">
           <select :value="view.aiCount" :disabled="busy" @change="onAiCount($event.target.value)" data-testid="hd9-ai-count">
             <option v-for="n in 8" :key="n" :value="n">AI {{ n }}명</option>
@@ -14,31 +21,48 @@
       </div>
     </header>
 
-    <main class="h9-stage">
-      <div ref="glHost" class="gl" v-show="mode === '3d'" data-testid="hd9-gl"></div>
-      <HoldemTable2D v-if="mode === '2d'" :view="view" />
-      <HoldemSeatHud v-if="mode === '3d'" :seats="view.seats" :anchors="anchors" :current="view.current" :thinking="view.thinking" :button="view.button"
-        :pot="view.pot" :phase="view.phase" :compact="compact" />
+    <div class="h9-body">
+      <aside class="side coach" :class="{ show: sheet === 'coach' }" aria-label="코칭">
+        <button class="sheet-x" @click="sheet = ''" aria-label="닫기">✕</button>
+        <HoldemCoachPanel :coach="coach" :fold-reveals="foldReveals" />
+      </aside>
 
-      <transition name="pop">
-        <div v-if="view.result && view.phase === 'showdown'" class="result" :class="resultClass" role="status" data-testid="hd9-result">
-          <span class="r-title">{{ title }}</span>
-          <span class="r-sub">{{ sub }}</span>
-          <div v-if="names" class="r-names">{{ names }}</div>
-        </div>
-      </transition>
+      <section class="h9-center">
+        <main class="h9-stage">
+          <div ref="glHost" class="gl" v-show="mode === '3d'" data-testid="hd9-gl"></div>
+          <HoldemTable2D v-if="mode === '2d'" :view="view" />
+          <img v-if="mode === '3d' && dealerStyle" class="dealer" :src="dealerSrc" alt="" aria-hidden="true" decoding="async" :style="dealerStyle" @error="onDealerError" data-testid="hd9-dealer" />
+          <HoldemSeatHud v-if="mode === '3d'" :seats="view.seats" :anchors="anchors" :current="view.current" :thinking="view.thinking" :button="view.button"
+            :pot="view.pot" :phase="view.phase" :compact="compact" :personas="personas" :labels="labels" :bubbles="chat.state.bubbles" />
 
-      <div v-if="mode === 'loading'" class="overlay" data-testid="hd9-loading">9인 테이블을 준비하고 있어요…</div>
-      <div v-if="notice" class="notice" role="alert" data-testid="hd9-notice">
-        {{ notice }}
-        <button v-if="ctxLost && lostTooLong" class="nbtn" @click="switchTo2D('graphics-lost')">2D로 계속하기</button>
-      </div>
-      <CameraControls v-if="mode === '3d'" :view="camState.view" :dirty="camState.zoomed" :can-zoom-in="camState.zoom > 0.61" :can-zoom-out="camState.zoom < 1.24"
-        @zoom="onCamZoom" @view="onCamView" @reset="onCamReset" />
-    </main>
+          <transition name="pop">
+            <div v-if="view.result && view.phase === 'showdown'" class="result" :class="resultClass" role="status" data-testid="hd9-result">
+              <span class="r-title">{{ title }}</span>
+              <span class="r-sub">{{ sub }}</span>
+              <div v-if="names" class="r-names">{{ names }}</div>
+            </div>
+          </transition>
 
-    <HoldemTableControls class="h9-controls" :view="view" :busy="busy" :can-start="canStart" :can-act="canAct" :bankrupt="bankrupt"
-      @start="onStart" @fold="table.fold()" @call="table.call()" @raise="onRaise" @reset="table.resetAll()" />
+          <div v-if="mode === 'loading'" class="overlay" data-testid="hd9-loading">9인 테이블을 준비하고 있어요…</div>
+          <div v-if="notice" class="notice" role="alert" data-testid="hd9-notice">
+            {{ notice }}
+            <button v-if="ctxLost && lostTooLong" class="nbtn" @click="switchTo2D('graphics-lost')">2D로 계속하기</button>
+          </div>
+          <CameraControls v-if="mode === '3d'" :view="camState.view" :dirty="camState.zoomed" :can-zoom-in="camState.zoom > 0.61" :can-zoom-out="camState.zoom < 1.24"
+            @zoom="onCamZoom" @view="onCamView" @reset="onCamReset" />
+        </main>
+
+        <HoldemTableControls class="h9-controls" :view="view" :busy="busy" :can-start="canStart" :can-act="canAct" :bankrupt="bankrupt"
+          @start="onStart" @fold="table.fold()" @call="table.call()" @raise="onRaise" @reset="table.resetAll()" />
+      </section>
+
+      <aside class="side chat" :class="{ show: sheet === 'chat' }" aria-label="채팅">
+        <button class="sheet-x" @click="sheet = ''" aria-label="닫기">✕</button>
+        <HoldemChatPanel :messages="chat.state.messages" :muted="chat.state.muted" :hand-num="handNum" :players="playerCount" :my-stack="view.seats[0].chips" :profit="profit" :blinds="blinds"
+          @send="table.sendChat" @mute="chat.setMuted" />
+      </aside>
+    </div>
+    <div v-if="sheet" class="scrim" @click="sheet = ''"></div>
     <div class="sr-only" aria-live="polite">{{ liveText }}</div>
   </div>
 </template>
@@ -52,14 +76,19 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import HoldemTableControls from '../../components/holdem/HoldemTableControls.vue'
 import HoldemSeatHud from '../../components/holdem/HoldemSeatHud.vue'
 import HoldemTable2D from '../../components/holdem/HoldemTable2D.vue'
+import HoldemCoachPanel from '../../components/holdem/HoldemCoachPanel.vue'
+import HoldemChatPanel from '../../components/holdem/HoldemChatPanel.vue'
 import CameraControls from '../../components/game3d/CameraControls.vue'
 import { useHoldemTable9 } from '../../composables/useHoldemTable9.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
+import { TABLE_BLINDS } from '../../games/holdem/engineTable.js'
 
 const reducedMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } })()
 const sound = useBlackjackSound()
 const table = useHoldemTable9({ reducedMotion })
-const { view, busy, canStart, canAct, bankrupt } = table
+const { view, busy, canStart, canAct, bankrupt, personas, labels, coach, foldReveals, handNum, profit, chat } = table
+const blinds = { small: TABLE_BLINDS.small, big: TABLE_BLINDS.big }
+const playerCount = computed(() => view.seats.filter((s) => s.kind !== 'empty').length)
 table.setPresenter(null, sound)
 
 const glHost = ref(null)
@@ -76,6 +105,19 @@ const ctxLost = ref(false)
 const lostTooLong = ref(false)
 const liveText = ref('')
 const compact = ref(false)
+const sheet = ref('') // 좁은 화면: 코칭/채팅 시트 ('coach'|'chat'|'')
+const toggleSheet = (k) => { sheet.value = sheet.value === k ? '' : k }
+const dealerSrc = ref('/images/dealer-sm.webp')
+const onDealerError = () => { dealerSrc.value = '/images/dealer.png' }
+// 딜러 그림: 뒤쪽 레일 중앙 위에 서 있다. 위쪽 공간이 모자라면(세로 화면 등) 그리지 않는다.
+const dealerStyle = computed(() => {
+  const d = anchors.value && anchors.value.dealer
+  if (!d || compact.value) return null
+  // 위쪽 여유가 모자라면 그림을 줄여서 맞춘다(너무 작아지면 그리지 않음)
+  const w = Math.min(230, d.tw * 0.17, (d.y - 4) / (0.975 * 0.86))
+  if (w < 70) return null
+  return { left: d.x + 'px', top: d.y + 'px', width: w + 'px', transform: 'translate(-50%, -86%)' }
+})
 let gr = null, scene = null, alive = true, lostTimer = 0
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US')
@@ -173,32 +215,54 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.h9-root { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; height: 100dvh; background: radial-gradient(ellipse at 50% 20%, #14221c 0%, #080b0a 70%); color: #f4ecd0; overflow: hidden; -webkit-user-select: none; user-select: none; }
-.h9-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(0,0,0,.35); border-bottom: 1px solid rgba(240,200,98,.18); flex: none; }
+.h9-root { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; height: 100dvh; background: linear-gradient(180deg, #0a0f1a 0%, #0e1525 55%, #0b1018 100%); color: #e8ecf6; overflow: hidden; -webkit-user-select: none; user-select: none; font-family: 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+.h9-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; background: linear-gradient(180deg, #0a1628, #0d1f38); border-bottom: 2px solid rgba(30,58,138,.6); flex: none; }
+.hl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lvl { padding: 2px 8px; border-radius: 4px; background: #b91c1c; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.blinds { color: #60a5fa; font-size: 14px; font-weight: 800; font-family: ui-monospace, Menlo, Consolas, monospace; } .hno { font-size: 12px; color: #9aa6bd; white-space: nowrap; }
 .title { font-weight: 800; white-space: nowrap; }
 .tag { font-size: 11px; font-weight: 700; color: #2b1c02; background: linear-gradient(180deg,#f3d57a,#c9962b); padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
 .hright { display: flex; gap: 6px; align-items: center; }
-.hbtn, .sel select { min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: #f4ecd0; font-weight: 700; font-size: 13px; touch-action: manipulation; }
+.hbtn, .sel select { min-height: 38px; min-width: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: #e8ecf6; font-weight: 700; font-size: 13px; touch-action: manipulation; }
+.hbtn.on { background: #2563eb; border-color: #3b82f6; }
 .sel select { padding: 0 8px; appearance: none; text-align: center; } .sel select option { color: #111; }
 .hbtn { white-space: nowrap; }
 .hbtn:disabled, .sel select:disabled { opacity: .4; }
-@media (max-width: 430px) { .tag { display: none; } .hbtn, .sel select { padding: 0 9px; } .hright { gap: 4px; } } .hbtn.icon { padding: 0; font-size: 16px; }
-.h9-stage { position: relative; flex: 1 1 0; min-height: 0; }
+.hbtn.icon { padding: 0; font-size: 16px; }
+.narrow-only { display: none; }
+.h9-body { flex: 1 1 0; min-height: 0; display: flex; }
+.h9-center { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.side { display: none; position: relative; background: #080c14; border: 0 solid rgba(255,255,255,.06); }
+.sheet-x { display: none; }
+.scrim { display: none; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .side { display: block; flex: none; } .side.coach { width: 208px; border-right-width: 1px; } .side.chat { width: 236px; border-left-width: 1px; }
+}
+@media (max-width: 1099px), (max-height: 559px) {
+  .narrow-only { display: inline-flex; align-items: center; justify-content: center; }
+  .side.show { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: min(62dvh, 460px); z-index: 60; border-top: 1px solid rgba(96,165,250,.45); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6); padding-top: 30px; box-sizing: border-box; }
+  .sheet-x { display: grid; place-items: center; position: absolute; right: 6px; top: 2px; width: 34px; height: 30px; border: 0; background: none; color: #cbd5e6; font-size: 16px; z-index: 2; }
+  .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+}
+.h9-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .gl { position: absolute; inset: 0; }
-.result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; padding: 6px 18px; border-radius: 16px; width: max-content; max-width: calc(100% - 16px); background: rgba(8,12,10,.86); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
+.dealer { position: absolute; z-index: 1; height: auto; pointer-events: none; filter: drop-shadow(0 8px 20px rgba(0,0,0,.75)); -webkit-user-drag: none; }
+.result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; padding: 6px 18px; border-radius: 14px; width: max-content; max-width: calc(100% - 16px); background: rgba(6,10,18,.88); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
 .r-title { font-size: 22px; font-weight: 900; color: #f0c862; white-space: nowrap; } .r-sub { font-size: 14px; font-weight: 700; white-space: nowrap; }
-.w-ai .r-title { color: #ff8d98; } .w-split .r-title { color: #cfd6d2; } .r-names { flex-basis: 100%; font-size: 11.5px; color: #c9c2aa; }
-.turn { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 14px; border-radius: 99px; background: rgba(8,12,10,.85); border: 1px solid rgba(255,241,168,.6); font-size: 12px; font-weight: 700; pointer-events: none; }
+.w-ai .r-title { color: #ff8d98; } .w-split .r-title { color: #cfd6d2; } .r-names { flex-basis: 100%; font-size: 11.5px; color: #b6bfd2; }
 .pop-enter-active { transition: transform .28s cubic-bezier(.2,1.4,.4,1), opacity .2s; } .pop-leave-active { transition: opacity .15s; }
 .pop-enter-from { transform: translate(-50%, 0) scale(.7); opacity: 0; } .pop-leave-to { opacity: 0; }
-.overlay { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; color: #b9b096; }
-.notice { position: absolute; left: 12px; right: 12px; top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(8,12,10,.86); border: 1px solid rgba(240,200,98,.35); font-size: 12px; text-align: center; z-index: 4; }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; color: #9aa6bd; }
+.notice { position: absolute; left: 12px; right: 12px; top: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(6,10,18,.88); border: 1px solid rgba(240,200,98,.35); font-size: 12px; text-align: center; z-index: 4; }
 .nbtn { margin-left: 8px; min-height: 32px; padding: 0 10px; border-radius: 10px; background: #f0c862; color: #2b1c02; font-weight: 800; border: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 760px) { .title { display: none; } .hno { display: none; } .hl { gap: 6px; } }
+@media (max-width: 430px) { .tag { display: none; } .hbtn, .sel select { padding: 0 9px; } .hright { gap: 4px; } .lvl { display: none; } }
 @media (orientation: landscape) and (max-height: 520px) {
-  .h9-root { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); }
-  .h9-head { grid-column: 1 / -1; padding: 4px 10px; } .hbtn, .sel select { min-height: 34px; }
-  .h9-stage { grid-column: 1; grid-row: 2; } .h9-controls { grid-column: 2; grid-row: 2; min-height: 0; } .tag { display: none; }
+  .lvl, .hno { display: none; }
+  .h9-center { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
+  .h9-head { padding: 4px 10px; } .hbtn, .sel select { min-height: 34px; }
+  .h9-stage { grid-column: 1; grid-row: 1; } .h9-controls { grid-column: 2; grid-row: 1; min-height: 0; } .tag, .title { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pop-enter-active, .pop-leave-active { transition: none; } }
 </style>
