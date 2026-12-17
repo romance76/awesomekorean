@@ -131,7 +131,7 @@ export function ovalPoints(THREE, a, b, n = 2.6, steps = 96) {
  * 펠트 캔버스 좌표계: x∈[-a, a], z∈[-b, b] (캔버스 전체).
  * @returns {{goldMat:object, a:number, b:number}}
  */
-export function buildOvalTable(gr, feltCanvas, { a = 8.2, b = 4.8, n = 2.6 } = {}) {
+export function buildOvalTable(gr, feltCanvas, { a = 8.2, b = 4.8, n = 2.6, floor: floorTone = 'wine' } = {}) {
   const { THREE } = gr
   const scene = gr.scene
   const shadows = !!gr.q.shadows
@@ -169,7 +169,7 @@ export function buildOvalTable(gr, feltCanvas, { a = 8.2, b = 4.8, n = 2.6 } = {
   base.position.y = -1.12; base.receiveShadow = shadows
   scene.add(base)
 
-  const floorTex = gr.track(new THREE.CanvasTexture(art.makeCasinoCarpet(gr.tier === 'low' ? 512 : 1024)))
+  const floorTex = gr.track(new THREE.CanvasTexture(art.makeCasinoCarpet(gr.tier === 'low' ? 512 : 1024, floorTone)))
   floorTex.colorSpace = THREE.SRGBColorSpace
   const floorGeo = gr.track(new THREE.CircleGeometry(26, 64)); floorGeo.rotateX(-Math.PI / 2)
   const floor = new THREE.Mesh(floorGeo, gr.track(new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 })))

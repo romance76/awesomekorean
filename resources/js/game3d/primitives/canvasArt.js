@@ -404,14 +404,15 @@ export function makeHoldemOvalFelt(lay, w = 2048) {
   const S = w / (2 * a)
   const X = (x) => (x + a) * S
   const Z = (z) => (z + b) * S
-  const base = ctx.createRadialGradient(w / 2, h * 0.5, h * 0.05, w / 2, h * 0.5, w * 0.58)
-  base.addColorStop(0, '#12806a'); base.addColorStop(0.45, '#0c6150'); base.addColorStop(0.8, '#073d33'); base.addColorStop(1, '#04261f')
+  // 기존 토너먼트 화면과 같은 따뜻한 초록 펠트 (가운데가 밝고 가장자리로 어두워진다)
+  const base = ctx.createRadialGradient(w / 2, h * 0.42, h * 0.04, w / 2, h * 0.5, w * 0.58)
+  base.addColorStop(0, '#3a9a5a'); base.addColorStop(0.2, '#2d8a4a'); base.addColorStop(0.45, '#1f7038'); base.addColorStop(0.72, '#165a2d'); base.addColorStop(1, '#0f4a24')
   ctx.fillStyle = base; ctx.fillRect(0, 0, w, h)
   const img = ctx.getImageData(0, 0, w, h)
   const d = img.data
   let seed = 11
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  for (let i = 0; i < d.length; i += 4) { const k = (rnd() - 0.5) * 14; d[i] += k * 0.5; d[i + 1] += k; d[i + 2] += k * 0.7 }
+  for (let i = 0; i < d.length; i += 4) { const k = (rnd() - 0.5) * 10; d[i] += k * 0.5; d[i + 1] += k; d[i + 2] += k * 0.6 }
   ctx.putImageData(img, 0, 0)
   const oval = (sa, sb) => {
     ctx.beginPath()
@@ -423,26 +424,20 @@ export function makeHoldemOvalFelt(lay, w = 2048) {
     }
     ctx.closePath()
   }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  // 안쪽 금색 경주로 라인 2줄
-  ctx.strokeStyle = 'rgba(233,196,106,0.75)'; ctx.lineWidth = S * 0.035; oval(0.86, 0.84); ctx.stroke()
-  ctx.strokeStyle = 'rgba(233,196,106,0.3)'; ctx.lineWidth = S * 0.014; oval(0.835, 0.815); ctx.stroke()
-  // 로고(아래쪽, 커뮤니티와 내 카드 사이): 칩이 위에 놓여도 괜찮은 옅은 글자
-  ctx.fillStyle = 'rgba(244,236,208,0.12)'; ctx.font = `700 ${S * 0.42}px ${SERIF}`
-  ctx.fillText("TEXAS HOLD'EM", X(0), Z(lay.com.z + 1.25))
-  // 커뮤니티 카드 5칸 (카드와 같은 크기·간격)
-  ctx.strokeStyle = 'rgba(233,196,106,0.45)'; ctx.lineWidth = S * 0.02
+  // 펠트 안쪽 얇은 흰색 라인 (기존 테이블의 베팅 라인)
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = S * 0.016; oval(0.86, 0.84); ctx.stroke()
+  // 커뮤니티 카드 5칸 (카드와 같은 크기·간격): 흐린 흰 점선
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = S * 0.016; ctx.setLineDash([S * 0.1, S * 0.07])
   for (let i = 0; i < 5; i++) {
     const cx = X((i - 2) * lay.com.spacing), cz = Z(lay.com.z), cw = lay.card.w * S, ch = lay.card.h * S
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - cw / 2, cz - ch / 2, cw, ch, S * 0.1) : ctx.rect(cx - cw / 2, cz - ch / 2, cw, ch); ctx.stroke()
   }
-  // 팟 영역: 이중 링
-  ctx.strokeStyle = 'rgba(233,196,106,0.85)'; ctx.lineWidth = S * 0.04
-  ctx.beginPath(); ctx.arc(X(lay.pot.x), Z(lay.pot.z), S * 0.95, 0, Math.PI * 2); ctx.stroke()
-  ctx.lineWidth = S * 0.014
-  ctx.beginPath(); ctx.arc(X(lay.pot.x), Z(lay.pot.z), S * 0.8, 0, Math.PI * 2); ctx.stroke()
+  ctx.setLineDash([])
+  // 팟 영역: 얇은 단일 링
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = S * 0.02
+  ctx.beginPath(); ctx.arc(X(lay.pot.x), Z(lay.pot.z), S * 0.9, 0, Math.PI * 2); ctx.stroke()
   // 좌석 베팅 자리: 점선 링
-  ctx.strokeStyle = 'rgba(244,236,208,0.26)'; ctx.lineWidth = S * 0.018; ctx.setLineDash([S * 0.09, S * 0.07])
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = S * 0.016; ctx.setLineDash([S * 0.09, S * 0.07])
   for (const p of lay.bets) { ctx.beginPath(); ctx.arc(X(p.x), Z(p.z), S * 0.5, 0, Math.PI * 2); ctx.stroke() }
   ctx.setLineDash([])
   return c
@@ -450,22 +445,24 @@ export function makeHoldemOvalFelt(lay, w = 2048) {
 
 
 /** 카지노 카펫 바닥: 어두운 와인색 + 다이아몬드 격자 + 테이블 아래 따뜻한 빛 웅덩이. 원형 바닥(CircleGeometry)에 입힌다 */
-export function makeCasinoCarpet(s = 1024) {
+export function makeCasinoCarpet(s = 1024, tone = 'wine') {
+  const navy = tone === 'navy' // 홀덤 9인: 남색 UI 와 어울리는 어두운 남색 바닥
   const c = canvas(s, s)
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#1b0e0e'; ctx.fillRect(0, 0, s, s)
+  ctx.fillStyle = navy ? '#0a1222' : '#1b0e0e'; ctx.fillRect(0, 0, s, s)
   // 다이아몬드 격자
-  ctx.strokeStyle = 'rgba(214,170,90,0.10)'; ctx.lineWidth = 2
+  ctx.strokeStyle = navy ? 'rgba(110,140,210,0.07)' : 'rgba(214,170,90,0.10)'; ctx.lineWidth = 2
   const step = s / 14
   for (let i = -14; i <= 28; i++) {
     ctx.beginPath(); ctx.moveTo(i * step, 0); ctx.lineTo(i * step + s, s); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(i * step, 0); ctx.lineTo(i * step - s, s); ctx.stroke()
   }
-  ctx.fillStyle = 'rgba(214,170,90,0.05)'
+  ctx.fillStyle = navy ? 'rgba(110,140,210,0.04)' : 'rgba(214,170,90,0.05)'
   for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) { ctx.beginPath(); ctx.arc((x + 0.5) * step, (y + 0.5) * step, step * 0.09, 0, Math.PI * 2); ctx.fill() }
   // 가운데 따뜻한 빛, 가장자리 어둡게
   const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.08, s / 2, s / 2, s * 0.5)
-  g.addColorStop(0, 'rgba(120,60,30,0.55)'); g.addColorStop(0.45, 'rgba(40,18,14,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0.92)')
+  if (navy) { g.addColorStop(0, 'rgba(40,80,150,0.5)'); g.addColorStop(0.45, 'rgba(14,28,56,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0.9)') }
+  else { g.addColorStop(0, 'rgba(120,60,30,0.55)'); g.addColorStop(0.45, 'rgba(40,18,14,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0.92)') }
   ctx.fillStyle = g; ctx.fillRect(0, 0, s, s)
   return c
 }
