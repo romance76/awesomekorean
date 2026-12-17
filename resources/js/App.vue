@@ -210,7 +210,7 @@ const showMaintenance = computed(() =>
 const showNav = computed(() => {
   const p = route.path
   if (showMaintenance.value) return false
-  return p !== '/login' && p !== '/register' && !p.startsWith('/admin') && p !== '/games/poker/play' && !p.startsWith('/games/poker/multi') && !p.startsWith('/games/poker/tournament/')
+  return p !== '/login' && p !== '/register' && !p.startsWith('/admin') && p !== '/games/poker/play' && p !== '/games/blackjack3d' && !p.startsWith('/games/poker/multi') && !p.startsWith('/games/poker/tournament/')
 })
 </script>
 
