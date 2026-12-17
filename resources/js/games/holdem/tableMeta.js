@@ -62,3 +62,15 @@ export function coachFor(s) {
 export function foldReasonFor({ cards, community, toCall, chips, style, label, bb }) {
   try { return getFoldReason(cards, community, toCall, chips, style, posIndexOf(label), bb) } catch { return '' }
 }
+
+/**
+ * 턴 타이머 표시 상태 (표시 전용: 시간이 끝나도 자동 행동은 없다).
+ * @param {number} elapsedMs 내 차례가 시작된 뒤 경과 시간
+ * @param {number} [total=15] 제한 표시 시간(초)
+ * @returns {{remaining:number, frac:number, level:'ok'|'warn'|'danger'}} remaining: 남은 초(올림, 0 미만 없음), frac: 남은 비율 0~1
+ */
+export function turnTimerState(elapsedMs, total = 15) {
+  const left = Math.max(0, total * 1000 - Math.max(0, elapsedMs || 0))
+  const remaining = Math.ceil(left / 1000)
+  return { remaining, frac: left / (total * 1000), level: remaining <= 5 ? 'danger' : remaining <= 10 ? 'warn' : 'ok' }
+}

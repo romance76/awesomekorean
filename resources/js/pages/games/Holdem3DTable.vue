@@ -32,6 +32,7 @@
           <div ref="glHost" class="gl" v-show="mode === '3d'" data-testid="hd9-gl"></div>
           <HoldemTable2D v-if="mode === '2d'" :view="view" />
           <img v-if="mode === '3d' && dealerStyle" class="dealer" :src="dealerSrc" alt="" aria-hidden="true" decoding="async" :style="dealerStyle" @error="onDealerError" data-testid="hd9-dealer" />
+          <HoldemTurnTimer v-if="timer.running.value" class="turn-timer" :class="{ 'tt-fallback': !timerStyle }" :style="timerStyle || undefined" :remaining="timer.remaining.value" :frac="timer.frac.value" :level="timer.level.value" label="나" />
           <HoldemSeatHud v-if="mode === '3d'" :seats="view.seats" :anchors="anchors" :current="view.current" :thinking="view.thinking" :button="view.button"
             :pot="view.pot" :phase="view.phase" :compact="compact" :personas="personas" :labels="labels" :bubbles="chat.state.bubbles" />
 
@@ -78,6 +79,8 @@ import HoldemSeatHud from '../../components/holdem/HoldemSeatHud.vue'
 import HoldemTable2D from '../../components/holdem/HoldemTable2D.vue'
 import HoldemCoachPanel from '../../components/holdem/HoldemCoachPanel.vue'
 import HoldemChatPanel from '../../components/holdem/HoldemChatPanel.vue'
+import HoldemTurnTimer from '../../components/holdem/HoldemTurnTimer.vue'
+import { useTurnTimer } from '../../composables/useTurnTimer.js'
 import CameraControls from '../../components/game3d/CameraControls.vue'
 import { useHoldemTable9 } from '../../composables/useHoldemTable9.js'
 import { useBlackjackSound } from '../../game3d/audio/blackjackSound.js'
@@ -109,14 +112,21 @@ const sheet = ref('') // 좁은 화면: 코칭/채팅 시트 ('coach'|'chat'|'')
 const toggleSheet = (k) => { sheet.value = sheet.value === k ? '' : k }
 const dealerSrc = ref('/images/dealer-sm.webp')
 const onDealerError = () => { dealerSrc.value = '/images/dealer.png' }
-// 딜러 그림: 뒤쪽 레일 중앙 위에 서 있다. 위쪽 공간이 모자라면(세로 화면 등) 그리지 않는다.
-const dealerStyle = computed(() => {
+// 딜러 그림: 뒤쪽 레일 중앙 위에 서 있다. 위쪽 공간이 모자라면 그림을 줄이고, 너무 작아지면(세로 화면 등) 그리지 않는다.
+const dealerGeo = computed(() => {
   const d = anchors.value && anchors.value.dealer
-  if (!d || compact.value) return null
-  // 위쪽 여유가 모자라면 그림을 줄여서 맞춘다(너무 작아지면 그리지 않음)
-  const w = Math.min(230, d.tw * 0.17, (d.y - 4) / (0.975 * 0.86))
-  if (w < 70) return null
-  return { left: d.x + 'px', top: d.y + 'px', width: w + 'px', transform: 'translate(-50%, -86%)' }
+  if (!d || compact.value || mode.value !== '3d') return null
+  const w = Math.min(230, d.tw * 0.16, (d.y - 4) / 0.955)
+  return w < 70 ? null : { x: d.x, y: d.y, w, sw: anchors.value.w }
+})
+const dealerStyle = computed(() => { const g = dealerGeo.value; return g ? { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', transform: 'translate(-50%, -98%)' } : null })
+// 15초 턴 타이머(표시 전용 — 시간이 끝나도 자동 행동 없음). 딜러 오른쪽 옆에 놓고, 딜러가 없으면 화면 위 가운데
+const timer = useTurnTimer(canAct, 15)
+const timerStyle = computed(() => {
+  const g = dealerGeo.value
+  if (!g) return null
+  const left = Math.min(g.x + g.w * 0.62 + 14, g.sw - 64)
+  return { left: left + 'px', top: (g.y - g.w * 0.975 * 0.55) + 'px', transform: 'translateY(-50%)' }
 })
 let gr = null, scene = null, alive = true, lostTimer = 0
 
@@ -246,6 +256,8 @@ onBeforeUnmount(() => {
 }
 .h9-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .gl { position: absolute; inset: 0; }
+.turn-timer { position: absolute; z-index: 4; }
+.turn-timer.tt-fallback { left: 50%; top: 8px; transform: translateX(-50%); }
 .dealer { position: absolute; z-index: 1; height: auto; pointer-events: none; filter: drop-shadow(0 8px 20px rgba(0,0,0,.75)); -webkit-user-drag: none; }
 .result { position: absolute; left: 50%; top: 8px; transform: translate(-50%, 0); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; padding: 6px 18px; border-radius: 14px; width: max-content; max-width: calc(100% - 16px); background: rgba(6,10,18,.88); border: 2px solid #f0c862; box-shadow: 0 10px 40px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
 .r-title { font-size: 22px; font-weight: 900; color: #f0c862; white-space: nowrap; } .r-sub { font-size: 14px; font-weight: 700; white-space: nowrap; }
