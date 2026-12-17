@@ -318,3 +318,39 @@ export function makeSparkTexture(s = 64) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, s, s)
   return c
 }
+
+/** 홀덤 테이블 펠트: 팟 원 + 문구. 좌표계는 makeFeltTexture 와 동일(월드 x∈[-8,8], z∈[zMin, zMin+worldD]) */
+export function makeHoldemFelt(w = 2048, h = 1100, worldW = 16, worldD = 8.8, zMin = -4.4) {
+  const c = canvas(w, h)
+  const ctx = c.getContext('2d')
+  const X = (x) => ((x + worldW / 2) / worldW) * w
+  const Z = (z) => ((z - zMin) / worldD) * h
+  const S = w / worldW
+  const base = ctx.createRadialGradient(w / 2, h * 0.5, h * 0.1, w / 2, h * 0.5, w * 0.62)
+  base.addColorStop(0, '#0b6249'); base.addColorStop(0.6, '#08503a'); base.addColorStop(1, '#042e21')
+  ctx.fillStyle = base; ctx.fillRect(0, 0, w, h)
+  const img = ctx.getImageData(0, 0, w, h)
+  const d = img.data
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i] += n * 0.5; d[i + 1] += n; d[i + 2] += n * 0.7 }
+  ctx.putImageData(img, 0, 0)
+  ctx.strokeStyle = 'rgba(233,196,106,0.8)'; ctx.fillStyle = 'rgba(233,196,106,0.8)'
+  // 팟 영역
+  ctx.lineWidth = S * 0.03
+  ctx.beginPath(); ctx.ellipse(X(0), Z(0.45), S * 1.5, S * 0.62, 0, 0, Math.PI * 2); ctx.stroke()
+  ctx.font = `700 ${S * 0.2}px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText('POT', X(0), Z(-0.05))
+  // 커뮤니티 카드 자리표시
+  ctx.lineWidth = S * 0.012; ctx.strokeStyle = 'rgba(233,196,106,0.35)'
+  for (let i = 0; i < 5; i++) {
+    const cx = X((i - 2) * 1.25), cz = Z(-0.85)
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - S * 0.5, cz - S * 0.7, S * 1.0, S * 1.4, S * 0.07) : ctx.rect(cx - S * 0.5, cz - S * 0.7, S * 1.0, S * 1.4); ctx.stroke()
+  }
+  ctx.fillStyle = 'rgba(244,236,208,0.55)'
+  ctx.font = `700 ${S * 0.3}px ${SERIF}`
+  ctx.fillText("TEXAS HOLD'EM", X(0), Z(1.18))
+  ctx.font = `600 ${S * 0.14}px ${SANS}`; ctx.fillStyle = 'rgba(244,236,208,0.5)'
+  ctx.fillText('PRACTICE TABLE  ·  VIRTUAL CHIPS ONLY  ·  NO REAL VALUE', X(0), Z(3.98))
+  return c
+}

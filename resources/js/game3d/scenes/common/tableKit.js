@@ -1,0 +1,158 @@
+/**
+ * tableKit — 카지노 테이블 장면 공용 부품 (환경광·조명·테이블 본체·카메라 맞춤).
+ * 홀덤 씬이 사용한다. (블랙잭 씬은 PoC 단계라 동일 로직을 자체 보유 — 다음 단계에서 이 모듈로 통합 예정)
+ * 게임 규칙을 전혀 모른다.
+ */
+import * as art from '../../primitives/canvasArt.js'
+
+export const FELT = { w: 16, zMin: -4.4, d: 8.8 }
+/** 면값별 보관 슬롯 x 좌표 (좌 3 / 우 3) */
+export const BANK_X = { 100: -3.9, 500: -3.1, 1000: -2.3, 5000: 2.3, 25000: 3.1, 100000: 3.9 }
+
+/** 환경광(금속 반사용). 컨텍스트 복원 시 다시 호출해도 안전하다. */
+export async function buildEnvironment(gr, holder) {
+  const { THREE } = gr
+  try {
+    const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js')
+    if (gr.disposed) return
+    const pmrem = new THREE.PMREMGenerator(gr.renderer)
+    const env = new RoomEnvironment()
+    const rt = pmrem.fromScene(env, 0.04)
+    if (holder.envRT) { gr.bag.delete(holder.envRT); holder.envRT.dispose() }
+    holder.envRT = rt
+    gr.bag.add(rt)
+    gr.scene.environment = rt.texture
+    gr.scene.environmentIntensity = 0.32
+    env.dispose && env.dispose()
+    pmrem.dispose()
+  } catch { /* 환경맵 실패해도 직접광으로 렌더 */ }
+}
+
+export function buildLights(gr) {
+  const { THREE } = gr
+  const scene = gr.scene
+  scene.add(new THREE.HemisphereLight(0xffe9c4, 0x14100d, 0.4))
+  const key = new THREE.SpotLight(0xfff0d2, 175, 40, 0.62, 0.7, 1.4)
+  key.position.set(0, 13, 3.5)
+  key.target.position.set(0, 0, 0.3)
+  scene.add(key, key.target)
+  if (gr.q.shadows) {
+    key.castShadow = true
+    key.shadow.mapSize.set(gr.q.shadowMap, gr.q.shadowMap)
+    key.shadow.camera.near = 6; key.shadow.camera.far = 24
+    key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02; key.shadow.radius = 4
+  }
+  const warmL = new THREE.PointLight(0xffb85c, 26, 22, 1.6); warmL.position.set(-8, 4.5, 2)
+  const warmR = new THREE.PointLight(0xffb85c, 26, 22, 1.6); warmR.position.set(8, 4.5, 2)
+  const rim = new THREE.PointLight(0x7fe0c0, 14, 20, 1.8); rim.position.set(0, 3.5, -7)
+  scene.add(warmL, warmR, rim)
+  return key
+}
+
+export function tableShape(THREE, sx = 1, sz = 1) {
+  const s = new THREE.Shape() // y = -z (rotateX(-π/2) 후 월드 z)
+  s.moveTo(-8, 4.2); s.lineTo(8, 4.2); s.lineTo(8, -0.8)
+  s.bezierCurveTo(8, -3.6, 5, -4.4, 0, -4.4)
+  s.bezierCurveTo(-5, -4.4, -8, -3.6, -8, -0.8)
+  s.closePath()
+  if (sx === 1 && sz === 1) return s
+  const pts = s.getPoints(28).map((p) => new THREE.Vector2(p.x * sx, (p.y + 0.1) * sz - 0.1))
+  return new THREE.Shape(pts)
+}
+
+/** 펠트(텍스처는 호출 측 캔버스) + 가죽 레일 + 금색 트림 + 나무 하부 + 바닥. 금색 재질을 반환 */
+export function buildTable(gr, feltCanvas) {
+  const { THREE } = gr
+  const scene = gr.scene
+  const shadows = !!gr.q.shadows
+  const feltTex = gr.track(new THREE.CanvasTexture(feltCanvas))
+  feltTex.colorSpace = THREE.SRGBColorSpace
+  const feltGeo = gr.track(new THREE.ShapeGeometry(tableShape(THREE), 24))
+  feltGeo.rotateX(-Math.PI / 2)
+  const p = feltGeo.attributes.position, uv = feltGeo.attributes.uv
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + FELT.w / 2) / FELT.w, 1 - (p.getZ(i) - FELT.zMin) / FELT.d)
+  const felt = new THREE.Mesh(feltGeo, gr.track(new THREE.MeshStandardMaterial({ map: feltTex, roughness: 0.95, metalness: 0 })))
+  felt.receiveShadow = shadows
+  scene.add(felt)
+
+  const rail = new THREE.Shape(tableShape(THREE, 1.14, 1.2).getPoints(28))
+  rail.holes.push(new THREE.Path(tableShape(THREE, 1.05, 1.07).getPoints(28)))
+  const railGeo = gr.track(new THREE.ExtrudeGeometry(rail, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.16, bevelSegments: 5, curveSegments: 14 }))
+  railGeo.rotateX(-Math.PI / 2)
+  const railMesh = new THREE.Mesh(railGeo, gr.track(new THREE.MeshStandardMaterial({ color: 0x1a0f0c, roughness: 0.55, metalness: 0.05 })))
+  railMesh.position.y = -0.02; railMesh.castShadow = shadows; railMesh.receiveShadow = shadows
+  scene.add(railMesh)
+
+  const trim = new THREE.Shape(tableShape(THREE, 1.045, 1.07).getPoints(28))
+  trim.holes.push(new THREE.Path(tableShape(THREE, 1.0, 1.0).getPoints(28)))
+  const trimGeo = gr.track(new THREE.ExtrudeGeometry(trim, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }))
+  trimGeo.rotateX(-Math.PI / 2)
+  const goldMat = gr.track(new THREE.MeshStandardMaterial({ color: 0xe0b44a, roughness: 0.28, metalness: 1.0 }))
+  const trimMesh = new THREE.Mesh(trimGeo, goldMat); trimMesh.position.y = 0.005
+  scene.add(trimMesh)
+
+  const woodTex = gr.track(new THREE.CanvasTexture(art.makeWoodTexture(512, 256)))
+  woodTex.colorSpace = THREE.SRGBColorSpace; woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping
+  const baseGeo = gr.track(new THREE.ExtrudeGeometry(new THREE.Shape(tableShape(THREE, 1.2, 1.28).getPoints(28)), { depth: 0.9, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, curveSegments: 14 }))
+  baseGeo.rotateX(-Math.PI / 2)
+  const base = new THREE.Mesh(baseGeo, gr.track(new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.05 })))
+  base.position.y = -1.12; base.receiveShadow = shadows
+  scene.add(base)
+
+  const floorTex = gr.track(new THREE.CanvasTexture(art.makeFloorTexture(512)))
+  floorTex.colorSpace = THREE.SRGBColorSpace
+  const floorGeo = gr.track(new THREE.CircleGeometry(30, 48)); floorGeo.rotateX(-Math.PI / 2)
+  const floor = new THREE.Mesh(floorGeo, gr.track(new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 })))
+  floor.position.y = -1.35; floor.receiveShadow = shadows
+  scene.add(floor)
+  return goldMat
+}
+
+/**
+ * 관심영역(ROI) 모서리가 모두 화면에 들어오는 가장 가까운 거리를 이분탐색으로 찾아 카메라를 배치.
+ * @returns {{hw:number, handW:number}}
+ */
+export function fitCamera(gr, w, h) {
+  const { THREE } = gr
+  const cam = gr.camera
+  const aspect = w / Math.max(1, h)
+  const portrait = aspect < 0.9
+  const roiHW = portrait ? 4.75 : Math.min(7.6, 3.6 * aspect + 1.5)
+  const pitch = ((portrait ? 68 : 52) * Math.PI) / 180
+  const pts = []
+  for (const x of [-roiHW, roiHW]) for (const z of [-4.15, 4.05]) for (const y of [0, 0.9]) pts.push(new THREE.Vector3(x, y, z))
+  pts.push(new THREE.Vector3(0, 0, 4.2), new THREE.Vector3(0, 0.9, -4.3))
+  const place = (d, tz) => {
+    cam.position.set(0, d * Math.sin(pitch), tz + d * Math.cos(pitch)); cam.lookAt(0, 0, tz)
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
+  }
+  const bounds = (d, tz) => {
+    place(d, tz)
+    let minY = 9, maxY = -9, maxX = 0
+    for (const p of pts) { const v = p.clone().project(cam); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); maxX = Math.max(maxX, Math.abs(v.x)) }
+    return { minY, maxY, maxX }
+  }
+  const M = 0.93
+  let tz = 0.1, d = 20
+  for (let iter = 0; iter < 3; iter++) {
+    let lo = 6, hi = 60
+    for (let i = 0; i < 22; i++) {
+      const mid = (lo + hi) / 2
+      const bd = bounds(mid, tz)
+      if (bd.maxX <= M && bd.minY >= -M && bd.maxY <= M) hi = mid; else lo = mid
+    }
+    d = hi
+    const bd = bounds(d, tz)
+    tz += (bd.minY + bd.maxY) * 0.5 * -1.3
+    tz = Math.max(-1.5, Math.min(2.0, tz))
+  }
+  place(d, tz)
+  const tanV = Math.tan((cam.fov * Math.PI) / 360)
+  return { hw: Math.min(8, d * tanV * aspect * 0.98), handW: Math.min(7.2, Math.max(4.2, roiHW * 2 - 2.4)), roiHW }
+}
+
+/** 월드 좌표 → 캔버스 픽셀 */
+export function projectTo(gr, x, y, z) {
+  const v = new gr.THREE.Vector3(x, y, z).project(gr.camera)
+  return { x: Math.round(((v.x + 1) / 2) * gr.size.w), y: Math.round(((1 - v.y) / 2) * gr.size.h) }
+}
